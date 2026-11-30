@@ -148,7 +148,7 @@ Query latency over the full 3.2 M-entry index:
 2. Download **`QuickFind.exe`** (or the `.zip`).
 3. Run it. There is no installer. The first launch builds the index, which takes a few seconds.
 
-> Windows SmartScreen may warn about an unsigned app on first run. Choose **More info, then Run anyway**.
+> Release builds are code-signed once signing is configured (see [Code signing](#code-signing)). An unsigned build makes Windows SmartScreen warn on first run: choose **More info, then Run anyway**.
 
 **Command line**
 
@@ -241,6 +241,21 @@ Push a version tag and the workflow in `.github/workflows/release.yml` builds `Q
 git tag v0.1.0
 git push origin v0.1.0
 ```
+
+### Code signing
+
+An unsigned installer makes Windows SmartScreen show **"Windows protected your PC / Unknown publisher"**, and antivirus tools treat it as suspicious. The release workflow signs `QuickFind.exe` and the setup with [Azure Artifact Signing](https://azure.microsoft.com/products/artifact-signing) (formerly Trusted Signing, about US$10/month) whenever these repository secrets are set:
+
+| Secret | Value |
+|---|---|
+| `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET` | An Entra ID app registration with the **Artifact Signing Certificate Profile Signer** role on the signing account |
+| `AZURE_SIGNING_ENDPOINT` | The account's region endpoint, for example `https://eus.codesigning.azure.net/` |
+| `AZURE_SIGNING_ACCOUNT` | Signing account name |
+| `AZURE_CERT_PROFILE` | Public Trust certificate profile name |
+
+Without them the release still builds, with a warning that it is unsigned. Individual developers currently qualify for Artifact Signing only in the USA and Canada. Elsewhere, an open-source project can apply for free signing through the [SignPath Foundation](https://signpath.org), or buy an OV certificate from a cloud-signing CA such as SSL.com eSigner or Certum and replace the two signing steps. The installer script also accepts a sign command (`/DSign=...`, see `installer/QuickFind.iss`) for signing a local build.
+
+Distribute the installer that the workflow builds and signs, not a local unsigned build. A newly signed app still gains SmartScreen reputation gradually over its first downloads. If Microsoft Defender reports a false positive, submit the file at <https://www.microsoft.com/wdsi/filesubmission>.
 
 ---
 

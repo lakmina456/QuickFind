@@ -36,19 +36,24 @@ pub fn volume_label(root: &str) -> String {
     format!("{name} ({}:)", letter.to_uppercase())
 }
 
+// The Run key is written with the registry API directly. Launching a hidden `reg.exe`
+// to add a Run entry is a classic malware persistence pattern, and antivirus
+// heuristics flag programs that do it.
 #[cfg(windows)]
-fn quiet(cmd: &mut std::process::Command) -> bool {
-    use std::os::windows::process::CommandExt;
-    cmd.creation_flags(0x0800_0000).output().map(|o| o.status.success()).unwrap_or(false)
-}
-
-const RUN_KEY: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
+const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
+#[cfg(windows)]
+const RUN_VALUE: &str = "QuickFind";
 
 /// Is the program set to start with Windows?
 pub fn startup_enabled() -> bool {
     #[cfg(windows)]
-    {
-        quiet(std::process::Command::new("reg").args(["query", RUN_KEY, "/v", "QuickFind"]))
+    unsafe {
+        use windows_sys::Win32::Foundation::ERROR_SUCCESS;
+        use windows_sys::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_SZ};
+        let (key, name) = (wide(RUN_KEY), wide(RUN_VALUE));
+        let mut size = 0u32;
+        let r = RegGetValueW(HKEY_CURRENT_USER, key.as_ptr(), name.as_ptr(), RRF_RT_REG_SZ, std::ptr::null_mut(), std::ptr::null_mut(), &mut size);
+        return r == ERROR_SUCCESS;
     }
     #[cfg(not(windows))]
     false
@@ -56,14 +61,23 @@ pub fn startup_enabled() -> bool {
 
 pub fn set_startup(on: bool) {
     #[cfg(windows)]
-    {
+    unsafe {
+        use windows_sys::Win32::System::Registry::{RegDeleteKeyValueW, RegSetKeyValueW, HKEY_CURRENT_USER, REG_SZ};
+        let (key, name) = (wide(RUN_KEY), wide(RUN_VALUE));
         if on {
             if let Ok(exe) = std::env::current_exe() {
-                let value = format!("\"{}\"", exe.display());
-                quiet(std::process::Command::new("reg").args(["add", RUN_KEY, "/v", "QuickFind", "/t", "REG_SZ", "/d", &value, "/f"]));
+                let value = wide(&format!("\"{}\"", exe.display()));
+                RegSetKeyValueW(
+                    HKEY_CURRENT_USER,
+                    key.as_ptr(),
+                    name.as_ptr(),
+                    REG_SZ,
+                    value.as_ptr().cast(),
+                    (value.len() * 2) as u32,
+                );
             }
         } else {
-            quiet(std::process::Command::new("reg").args(["delete", RUN_KEY, "/v", "QuickFind", "/f"]));
+            RegDeleteKeyValueW(HKEY_CURRENT_USER, key.as_ptr(), name.as_ptr());
         }
     }
     #[cfg(not(windows))]

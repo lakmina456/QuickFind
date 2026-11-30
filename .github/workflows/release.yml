@@ -9,11 +9,35 @@ jobs:
     runs-on: windows-latest
     env:
       RUSTUP_TOOLCHAIN: stable-x86_64-pc-windows-msvc   # overrides rust-toolchain.toml (GNU)
+      # Code signing (Azure Artifact Signing) runs only when these secrets are configured.
+      # Without a signature Windows SmartScreen shows "Unknown publisher" and antivirus
+      # tools treat the installer as suspicious. See README > "Code signing".
+      SIGN: ${{ secrets.AZURE_CLIENT_ID != '' }}
     steps:
       - uses: actions/checkout@v4
       - run: rustup toolchain install stable-x86_64-pc-windows-msvc --profile minimal
       - run: cargo build --release
         working-directory: app
+
+      # Sign the program itself before it is zipped and packed into the installer.
+      - name: Sign QuickFind.exe
+        if: env.SIGN == 'true'
+        uses: azure/artifact-signing-action@v2
+        with:
+          endpoint: ${{ secrets.AZURE_SIGNING_ENDPOINT }}
+          signing-account-name: ${{ secrets.AZURE_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ secrets.AZURE_CERT_PROFILE }}
+          files-folder: ${{ github.workspace }}\app\target\release
+          files-folder-filter: exe
+          files-folder-recurse: false
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+        env:
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+
       - name: Portable zip
         run: Compress-Archive app/target/release/QuickFind.exe QuickFind-windows-x64.zip
       - name: Installer
@@ -21,6 +45,38 @@ jobs:
           choco install innosetup -y --no-progress
           $v = "${{ github.ref_name }}".TrimStart('v')
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DAppVersion=$v" installer\QuickFind.iss
+
+      - name: Sign installer
+        if: env.SIGN == 'true'
+        uses: azure/artifact-signing-action@v2
+        with:
+          endpoint: ${{ secrets.AZURE_SIGNING_ENDPOINT }}
+          signing-account-name: ${{ secrets.AZURE_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ secrets.AZURE_CERT_PROFILE }}
+          files-folder: ${{ github.workspace }}\dist
+          files-folder-filter: exe
+          files-folder-recurse: false
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+        env:
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+
+      - name: Check signatures
+        if: env.SIGN == 'true'
+        run: |
+          $files = @("app\target\release\QuickFind.exe") + (Get-ChildItem dist\QuickFind-Setup-*.exe).FullName
+          foreach ($f in $files) {
+            $s = Get-AuthenticodeSignature $f
+            Write-Host "$f : $($s.Status) ($($s.SignerCertificate.Subject))"
+            if ($s.Status -ne 'Valid') { throw "$f is not validly signed" }
+          }
+      - name: Warn when unsigned
+        if: env.SIGN != 'true'
+        run: Write-Host "::warning::Release is NOT code-signed. Windows SmartScreen will warn users. Configure the AZURE_* secrets to sign."
+
       - uses: softprops/action-gh-release@v2
         with:
           files: |

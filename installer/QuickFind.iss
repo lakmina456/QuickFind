@@ -3,6 +3,12 @@
 #ifndef AppVersion
   #define AppVersion "0.1.0"
 #endif
+; Numeric part only (0.2.0-beta -> 0.2.0) for the Windows version resource.
+#if Pos("-", AppVersion) > 0
+  #define NumVersion Copy(AppVersion, 1, Pos("-", AppVersion) - 1)
+#else
+  #define NumVersion AppVersion
+#endif
 
 [Setup]
 AppId={{8F3B6C1E-5A47-4D52-9B0E-2C7A41D6E9F3}
@@ -25,6 +31,21 @@ ArchitecturesInstallIn64BitMode=x64compatible
 PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog
 CloseApplications=yes
+; Complete version resource. A blank FileVersion / copyright is one of the signals
+; antivirus heuristics weigh against unknown installers.
+VersionInfoVersion={#NumVersion}
+VersionInfoProductVersion={#NumVersion}
+VersionInfoCompany=lakmina456
+VersionInfoDescription=QuickFind Setup
+VersionInfoProductName=QuickFind
+VersionInfoCopyright=Copyright (c) lakmina456
+; Code signing (removes the SmartScreen "Unknown publisher" warning). Pass a sign command
+; to ISCC to sign both the setup and its uninstaller, for example:
+;   ISCC.exe "/Ssigntool=signtool.exe sign /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /a $f" /DSign=signtool installer\QuickFind.iss
+#ifdef Sign
+SignTool={#Sign}
+SignedUninstaller=yes
+#endif
 
 [Tasks]
 Name: "desktopicon"; Description: "Create a &desktop shortcut"; GroupDescription: "Shortcuts:"; Flags: unchecked
