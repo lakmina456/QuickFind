@@ -37,7 +37,7 @@ QuickFind is the opposite:
 | | |
 |---|---|
 | **Instant** | Results update on every keystroke. Searching ~3.2 million entries takes **6 to 42 ms** on the benchmark below. |
-| **Light** | One portable **~20 MB `.exe`**. No installer, no service, no telemetry. About **290 MB of RAM for 3.2 million files** (see [benchmarks](#-benchmarks)). |
+| **Light** | One portable **~20 MB `.exe`**. No installer, no service, no telemetry (only an [update check](#updates) you can turn off). About **290 MB of RAM for 3.2 million files** (see [benchmarks](#-benchmarks)). |
 | **Always current** | A file-system watcher keeps the index live. The index is cached on disk, so the next start is ready in about **half a second**. |
 | **Powerful** | AND / OR / NOT, wildcards, regex, size and date filters, duplicate finder, content search and more. |
 | **Pleasant** | Modern UI with light and dark themes, five accent colors, a live inspector and a command palette. |
@@ -150,6 +150,14 @@ Query latency over the full 3.2 M-entry index:
 
 > Release builds are code-signed once signing is configured (see [Code signing](#code-signing)). An unsigned build makes Windows SmartScreen warn on first run: choose **More info, then Run anyway**.
 
+### Updates
+
+A few seconds after it starts (and once a day while it keeps running), QuickFind quietly asks GitHub for the latest release. Nothing appears unless a newer version exists; then an **Update** badge shows in the title bar. Click it to read the release notes and choose **Download and install**, **Skip this version**, or nothing at all.
+
+- The download is checked against the SHA-256 checksum GitHub publishes for the file, and is discarded if it doesn't match.
+- An **installed** copy runs the new setup silently and starts again. A **portable** copy replaces its own `.exe` and restarts; settings and the index are kept either way.
+- The request carries no information about you or your files. Turn it off under **Tools → Options → General → Check for updates automatically**, or check by hand from **Help → Check for updates**.
+
 **Command line**
 
 ```powershell
@@ -212,6 +220,7 @@ app/
 │  ├─ search.rs      background search thread and sorting
 │  ├─ watch.rs       live file-system updates
 │  ├─ tray.rs        system tray and global hotkey
+│  ├─ update.rs      update check, verified download and install (GitHub Releases)
 │  └─ ui*.rs         window, tabs, results table, inspector, palette
 └─ assets/           icon and fonts
 ```
@@ -235,12 +244,16 @@ Run the unit tests with `cargo test`.
 
 ### Publishing a release
 
-Push a version tag and the workflow in `.github/workflows/release.yml` builds `QuickFind.exe` and attaches it to a GitHub Release.
+Push a version tag and the workflow in `.github/workflows/release.yml` builds `QuickFind.exe`, the portable zip and the installer, signs them, writes `SHA256SUMS.txt`, and attaches everything to a GitHub Release. Running copies find that release through the in-app updater.
+
+The tag must match the version in `app/Cargo.toml` (the workflow stops if it doesn't, because the updater compares the two). The release script bumps both, commits and tags:
 
 ```powershell
-git tag v0.1.0
-git push origin v0.1.0
+.\scripts\release.ps1 0.2.0          # bump app/Cargo.toml + Cargo.lock, commit, tag v0.2.0
+.\scripts\release.ps1 0.2.0 -Push    # ...and push main and the tag
 ```
+
+The updater offers only the newest full release. Mark a GitHub release as a **pre-release** to keep it out of automatic updates. Keep the asset names `QuickFind.exe` (portable copies) and `QuickFind-Setup-<version>.exe` (installed copies): the updater looks for those names.
 
 ### Code signing
 

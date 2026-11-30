@@ -23,6 +23,8 @@ pub struct StartOptions {
     pub select_first: bool,
     pub accent: Option<String>,
     pub location: Option<String>,
+    /// Started by the updater (`--updated`): say which version is now running.
+    pub updated: bool,
 }
 
 impl StartOptions {
@@ -67,6 +69,7 @@ impl StartOptions {
                 "-nomatchpath" => o.path = Some(false),
                 "-ww" | "-wholeword" => o.whole_word = Some(true),
                 "-noww" | "-nowholeword" => o.whole_word = Some(false),
+                "--updated" => o.updated = true,
                 "-regex" => o.regex = Some(true),
                 "-noregex" => o.regex = Some(false),
                 _ => {}
@@ -107,6 +110,9 @@ impl StartOptions {
             app.settings.preview = true;
         }
         app.show_palette = self.palette;
+        if self.updated {
+            app.message = Some((format!("QuickFind was updated to version {}", crate::update::CURRENT), std::time::Instant::now()));
+        }
         app.auto_select = self.select_first;
         if let Some(s) = self.search {
             app.query = s;

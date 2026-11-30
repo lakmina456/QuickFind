@@ -26,6 +26,10 @@ pub struct Settings {
     pub junk: bool,
     pub hotkey: bool,
     pub content_search: bool,
+    /// Look for a new release on GitHub shortly after start (and daily while running).
+    pub update_check: bool,
+    /// A release the user chose to skip: no update badge for it (a manual check still shows it).
+    pub skip_version: String,
 }
 
 impl Default for Settings {
@@ -47,6 +51,8 @@ impl Default for Settings {
             junk: true,
             hotkey: true,
             content_search: false,
+            update_check: true,
+            skip_version: String::new(),
         }
     }
 }
@@ -87,6 +93,8 @@ impl Settings {
                 "junk" => s.junk = b,
                 "hotkey" => s.hotkey = b,
                 "content_search" => s.content_search = b,
+                "update_check" => s.update_check = b,
+                "skip_version" => s.skip_version = v.to_string(),
                 "drives_off" => s.drives_off = v.split(';').filter(|d| !d.is_empty()).map(String::from).collect(),
                 _ => {}
             }
@@ -124,6 +132,8 @@ impl Settings {
             ("junk", f(self.junk).to_string()),
             ("hotkey", f(self.hotkey).to_string()),
             ("content_search", f(self.content_search).to_string()),
+            ("update_check", f(self.update_check).to_string()),
+            ("skip_version", self.skip_version.clone()),
         ];
         let text: String = lines.iter().map(|(k, v)| format!("{k}={v}\n")).collect();
         if let Some(p) = file().parent() {

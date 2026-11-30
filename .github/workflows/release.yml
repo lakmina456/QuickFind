@@ -15,6 +15,13 @@ jobs:
       SIGN: ${{ secrets.AZURE_CLIENT_ID != '' }}
     steps:
       - uses: actions/checkout@v4
+      # The in-app updater compares the running version (Cargo.toml) with the release tag.
+      # If they disagree, installed copies would offer the same "update" forever.
+      - name: Tag matches Cargo.toml version
+        run: |
+          $tag = "${{ github.ref_name }}".TrimStart('v')
+          $cargo = (Select-String -Path app\Cargo.toml -Pattern '^version\s*=\s*"([^"]+)"' | Select-Object -First 1).Matches[0].Groups[1].Value
+          if ($tag -ne $cargo) { throw "Tag v$tag does not match app/Cargo.toml version $cargo. Run scripts\release.ps1 $tag to bump and tag." }
       - run: rustup toolchain install stable-x86_64-pc-windows-msvc --profile minimal
       - run: cargo build --release
         working-directory: app
@@ -77,10 +84,20 @@ jobs:
         if: env.SIGN != 'true'
         run: Write-Host "::warning::Release is NOT code-signed. Windows SmartScreen will warn users. Configure the AZURE_* secrets to sign."
 
+      # Checksums for the in-app updater (a fallback to GitHub's own asset digests).
+      # Must run after signing: signing changes the bytes.
+      - name: Checksums
+        run: |
+          $files = @("app\target\release\QuickFind.exe", "QuickFind-windows-x64.zip") + (Get-ChildItem dist\QuickFind-Setup-*.exe).FullName
+          $lines = foreach ($f in $files) { "{0}  {1}" -f (Get-FileHash $f -Algorithm SHA256).Hash.ToLower(), (Split-Path $f -Leaf) }
+          [IO.File]::WriteAllText("SHA256SUMS.txt", (($lines -join "`n") + "`n"))
+          Get-Content SHA256SUMS.txt
+
       - uses: softprops/action-gh-release@v2
         with:
           files: |
             app/target/release/QuickFind.exe
             QuickFind-windows-x64.zip
             dist/QuickFind-Setup-*.exe
+            SHA256SUMS.txt
           generate_release_notes: true

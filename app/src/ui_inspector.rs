@@ -28,6 +28,7 @@ pub(super) enum Cmd {
     MoveTo,
     Zip,
     Batch,
+    CheckUpdates,
 }
 
 const COMMANDS: &[(&str, &str, Cmd)] = &[
@@ -37,6 +38,7 @@ const COMMANDS: &[(&str, &str, Cmd)] = &[
     ("Run as administrator", "Faster NTFS indexing", Cmd::RunAdmin),
     ("Export results", "File", Cmd::Export),
     ("Search syntax help", "Help", Cmd::Help),
+    ("Check for updates", "Help", Cmd::CheckUpdates),
     ("Accent: Blue", "Theme", Cmd::Accent("blue")),
     ("Accent: Slate", "Theme", Cmd::Accent("slate")),
     ("Accent: Violet", "Theme", Cmd::Accent("violet")),
@@ -274,6 +276,7 @@ impl App {
             }
             Cmd::Export => self.export(),
             Cmd::Help => self.show_help = true,
+            Cmd::CheckUpdates => self.check_for_updates(),
             Cmd::Accent(id) => {
                 self.settings.accent = id.to_string();
                 theme::apply(ctx, self.settings.dark, id);

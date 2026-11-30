@@ -21,6 +21,7 @@ mod search;
 mod startup;
 mod table;
 mod ui;
+mod update;
 mod watch;
 
 use eframe::egui;
@@ -63,6 +64,11 @@ fn main() -> eframe::Result<()> {
         .and_then(|i| args.get(i + 1))
         .map(PathBuf::from);
 
+    if args.iter().any(|a| a == "--updated") {
+        // Started by the updater: let the old copy finish exiting first, or the
+        // single-instance check below would hand over to it and quit.
+        update::wait_for_previous_exit(std::time::Duration::from_secs(20));
+    }
     if screenshot.is_none() && tray::already_running() {
         return Ok(()); // the running copy was asked to show itself
     }

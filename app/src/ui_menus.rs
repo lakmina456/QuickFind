@@ -183,6 +183,11 @@ impl App {
                     self.show_help = true;
                     ui.close_menu();
                 }
+                if ui.button("Check for updates\u{2026}").clicked() {
+                    self.check_for_updates();
+                    ui.close_menu();
+                }
+                ui.separator();
                 if ui.button(format!("About {APP_NAME}")).clicked() {
                     self.show_about = true;
                     ui.close_menu();

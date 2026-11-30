@@ -60,6 +60,7 @@ impl App {
                     theme::apply(ctx, self.settings.dark, &self.settings.accent);
                     self.save_settings();
                 }
+                self.update_badge(ui, &pal);
             });
         });
     }

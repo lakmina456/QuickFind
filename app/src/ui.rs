@@ -37,6 +37,8 @@ mod side;
 mod inspector;
 #[path = "ui_layout.rs"]
 mod layout_impl;
+#[path = "ui_update.rs"]
+mod update_ui;
 
 pub struct App {
     index: Arc<RwLock<Index>>,
@@ -99,6 +101,8 @@ pub struct App {
     prev_total: u64,
     theme_dirty: bool,
     auto_select: bool,
+    updater: crate::update::Updater,
+    show_update: bool,
 }
 
 /// One search tab: everything that makes up a search.
@@ -160,6 +164,8 @@ impl App {
                 c.request_repaint();
             });
         }
+        // Quiet check for a new release (never while taking screenshots).
+        let updater = crate::update::Updater::start(cc.egui_ctx.clone(), settings.update_check && screenshot.is_none());
         App {
             index,
             progress,
@@ -221,6 +227,8 @@ impl App {
             prev_total: 0,
             theme_dirty: false,
             auto_select: false,
+            updater,
+            show_update: false,
         }
     }
 
@@ -721,6 +729,7 @@ impl eframe::App for App {
         self.layout(ctx);
         self.dialogs(ctx);
         self.palette_window(ctx);
+        self.update_window(ctx);
         if self.show_help {
             egui::Window::new("Search Syntax").open(&mut self.show_help).default_width(460.0).show(ctx, |ui| {
                 egui::ScrollArea::vertical().max_height(420.0).show(ui, |ui| {
@@ -728,12 +737,21 @@ impl eframe::App for App {
                 });
             });
         }
+        let mut check = false;
         if self.show_about {
             egui::Window::new(format!("About {APP_NAME}")).open(&mut self.show_about).collapsible(false).resizable(false).show(ctx, |ui| {
                 ui.heading(APP_NAME);
                 ui.label(format!("Version {}", env!("CARGO_PKG_VERSION")));
                 ui.label("Find files and folders by name, instantly.");
+                ui.add_space(6.0);
+                if ui.button("Check for updates\u{2026}").clicked() {
+                    check = true;
+                }
             });
+        }
+        if check {
+            self.show_about = false;
+            self.check_for_updates();
         }
         self.screenshot_step(ctx);
         if self.progress.running.load(Ordering::Relaxed) {

@@ -25,6 +25,7 @@ impl App {
         let mut changed = false;
         let mut rules_changed = false;
         let mut rebuild_now = false;
+        let mut check_now = false;
         egui::Window::new("Options").open(&mut open).collapsible(false).resizable(false).default_width(440.0).show(ctx, |ui| {
             ui.horizontal(|ui| {
                 for (i, name) in ["General", "Indexing", "Columns"].iter().enumerate() {
@@ -46,6 +47,18 @@ impl App {
                     changed |= ui.checkbox(&mut self.settings.preview, "Show preview pane").changed();
                     changed |= ui.checkbox(&mut self.status_bar, "Show status bar").changed();
                     changed |= ui.checkbox(&mut self.settings.background, "Closing the window minimizes it (Ctrl+Alt+Space brings it back)").changed();
+                    ui.add_space(8.0);
+                    ui.label(RichText::new("Updates").strong());
+                    ui.horizontal(|ui| {
+                        if ui.checkbox(&mut self.settings.update_check, "Check for updates automatically").changed() {
+                            crate::update::Updater::set_auto(self.settings.update_check);
+                            changed = true;
+                        }
+                        if ui.button("Check now").clicked() {
+                            check_now = true;
+                        }
+                    });
+                    ui.label(RichText::new(format!("Version {}. Only the latest release number is requested from GitHub; nothing about you or your files is sent.", crate::update::CURRENT)).size(12.0).color(pal.dim));
                     ui.add_space(8.0);
                     ui.label(RichText::new("Search defaults").strong());
                     let o = &mut self.opts;
@@ -97,6 +110,9 @@ impl App {
             }
         });
         self.show_options = open;
+        if check_now {
+            self.check_for_updates();
+        }
         if changed || rules_changed {
             theme::apply(ctx, self.settings.dark, &self.settings.accent);
             self.settings.apply_rules();
