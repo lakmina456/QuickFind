@@ -448,11 +448,17 @@ impl App {
         if want == self.preview_for {
             return;
         }
-        if let Some(Preview { body: Body::Image(uri), .. }) = &self.preview {
-            ctx.forget_image(uri);
+        match &self.preview {
+            Some(Preview { body: Body::Image(uri), .. }) => ctx.forget_image(uri),
+            Some(Preview { body: Body::Pdf(state), .. }) => {
+                if let preview::PdfState::Ready { uri, .. } = &*state.lock().unwrap() {
+                    ctx.forget_image(uri);
+                }
+            }
+            _ => {}
         }
         self.copied_path = false;
-        self.preview = want.and_then(|id| preview::build(&self.index.read().unwrap(), id));
+        self.preview = want.and_then(|id| preview::build(&self.index.read().unwrap(), id, ctx));
         self.preview_for = want;
     }
 

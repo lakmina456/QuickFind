@@ -2,7 +2,7 @@
 
 use super::App;
 use crate::platform::{open, open_path};
-use crate::preview::Body;
+use crate::preview::{Body, PdfState};
 use crate::theme;
 use crate::widgets;
 use eframe::egui::{self, pos2, vec2, Align, Align2, Color32, Layout, Margin, RichText, Sense, Stroke};
@@ -90,6 +90,34 @@ impl App {
                     egui::Frame::new().fill(pal.raised).corner_radius(12).inner_margin(Margin::same(10)).show(ui, |ui| {
                         ui.set_width(ui.available_width());
                         ui.add(egui::Image::new(uri.as_str()).max_size(vec2(ui.available_width(), 150.0)).corner_radius(8));
+                    });
+                    ui.add_space(12.0);
+                }
+                Body::Pdf(state) => {
+                    egui::Frame::new().fill(pal.raised).corner_radius(12).inner_margin(Margin::same(10)).show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        match &*state.lock().unwrap() {
+                            PdfState::Loading => {
+                                ui.vertical_centered(|ui| {
+                                    ui.add_space(40.0);
+                                    ui.add(egui::Spinner::new().size(18.0).color(pal.dim));
+                                    ui.add_space(8.0);
+                                    ui.label(RichText::new("Rendering PDF\u{2026}").font(theme::regular(12.0)).color(pal.dim));
+                                    ui.add_space(40.0);
+                                });
+                            }
+                            PdfState::Ready { uri, png, pages } => {
+                                ui.vertical_centered(|ui| {
+                                    let img = egui::Image::from_bytes(uri.clone(), egui::load::Bytes::Shared(png.clone()));
+                                    ui.add(img.max_size(vec2(ui.available_width(), 300.0)).corner_radius(6));
+                                    ui.add_space(6.0);
+                                    ui.label(RichText::new(format!("Page 1 of {pages}")).font(theme::regular(11.5)).color(pal.dim));
+                                });
+                            }
+                            PdfState::Failed => {
+                                ui.add(egui::Label::new(RichText::new("Could not preview this PDF. It may be password-protected or damaged.").color(pal.dim)).wrap());
+                            }
+                        }
                     });
                     ui.add_space(12.0);
                 }
