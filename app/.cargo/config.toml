@@ -1,5 +1,8 @@
 # This computer has no Visual C++ tools, so the app builds with Rust's GNU toolchain.
 # Its bundled libraries lack shlwapi, so the linker may read the system DLL directly
 # (searched last, after the bundled import libraries).
+# link-self-contained keeps linking on Rust's bundled MinGW startup files and import
+# libraries even when a newer MinGW gcc (needed to compile C dependencies such as
+# libdeflate) is on PATH; mixing the two leaves CRT symbols undefined.
 [target.x86_64-pc-windows-gnu]
-rustflags = ["-C", "link-arg=-LC:/Windows/System32"]
+rustflags = ["-C", "link-arg=-LC:/Windows/System32", "-C", "link-self-contained=yes"]
