@@ -23,6 +23,15 @@ param(
     [switch]$Push
 )
 $ErrorActionPreference = 'Stop'
+
+# Windows PowerShell 5.1 turns any git stderr text (CRLF warnings, push progress) into a
+# terminating error under 'Stop', so judge git by its exit code instead.
+function Invoke-Git {
+    $prev = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+    try { git @args 2>&1 | ForEach-Object { "$_" } } finally { $ErrorActionPreference = $prev }
+    if ($LASTEXITCODE -ne 0) { throw "git $($args -join ' ') failed (exit $LASTEXITCODE)" }
+}
+
 Set-Location (Split-Path $PSScriptRoot -Parent)
 
 $Version = $Version.TrimStart('v')
@@ -47,14 +56,14 @@ $ltext = [IO.File]::ReadAllText($lock)
 $ltext = [regex]::Replace($ltext, '(name = "quickfind"\r?\nversion = )"[^"]+"', "`$1`"$Version`"", 1)
 [IO.File]::WriteAllText($lock, $ltext, $utf8)
 
-git add $toml $lock
-git commit -m "Release $tag"
-git tag -a $tag -m "QuickFind $Version"
+Invoke-Git add $toml $lock
+Invoke-Git commit -m "Release $tag"
+Invoke-Git tag -a $tag -m "QuickFind $Version"
 Write-Host "Bumped $current -> $Version and tagged $tag."
 
 if ($Push) {
-    git push origin $branch
-    git push origin $tag
+    Invoke-Git push origin $branch
+    Invoke-Git push origin $tag
     Write-Host "Pushed. Watch the build: https://github.com/lakmina456/QuickFind/actions"
 } else {
     Write-Host "Review with 'git show', then publish with:  git push origin $branch; git push origin $tag"
