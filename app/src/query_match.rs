@@ -9,6 +9,46 @@ impl Query {
     }
 }
 
+impl Query {
+    /// How well a matching entry fits the text typed (0 = best): exact name, name starts with it,
+    /// name contains it, or only its parts are found (see `split_parts`). Searches with no text give 0.
+    pub fn rank(&self, idx: &Index, e: &Entry) -> u8 {
+        rank(&self.root, idx, e).unwrap_or(0)
+    }
+}
+
+/// All words of an AND must fit, so the worst counts; any word of an OR may fit, so the best counts.
+fn rank(n: &Node, idx: &Index, e: &Entry) -> Option<u8> {
+    match n {
+        Node::And(v) => v.iter().filter_map(|c| rank(c, idx, e)).max(),
+        Node::Or(v) => v.iter().filter_map(|c| rank(c, idx, e)).min(),
+        Node::Not(_) => None,
+        Node::Leaf { term: Term::Text(t), .. } => text_rank(t, idx, e),
+        Node::Leaf { .. } => None,
+    }
+}
+
+fn text_rank(t: &TextTerm, idx: &Index, e: &Entry) -> Option<u8> {
+    let (TextMode::Contains(n) | TextMode::Parts { whole: n, .. }) = &t.mode else { return None };
+    let owned;
+    let name: &str = if t.case || t.diacritics {
+        owned = normalize(idx.name(e), t.case, t.diacritics);
+        &owned
+    } else {
+        idx.fold(e)
+    };
+    let stem = name.rsplit_once('.').map_or(name, |(s, _)| s);
+    Some(if name == n || stem == n {
+        0
+    } else if name.starts_with(n.as_str()) {
+        1
+    } else if name.contains(n.as_str()) {
+        2
+    } else {
+        3
+    })
+}
+
 fn eval(n: &Node, idx: &Index, e: &Entry) -> bool {
     match n {
         Node::And(v) => v.iter().all(|c| eval(c, idx, e)),
@@ -71,6 +111,11 @@ fn text_match(t: &TextTerm, idx: &Index, e: &Entry) -> bool {
     };
     match &t.mode {
         TextMode::Contains(n) => hay.contains(n.as_str()),
+        TextMode::Parts { whole, pieces, ext } => {
+            hay.contains(whole.as_str())
+                || (pieces.iter().all(|p| hay.contains(p.as_str()))
+                    && ext.as_ref().map_or(true, |x| normalize(idx.extension(e), t.case, t.diacritics).starts_with(x.as_str())))
+        }
         TextMode::Equals(n) => hay == n,
         TextMode::Starts(n) => hay.starts_with(n.as_str()),
         TextMode::Ends(n) => hay.ends_with(n.as_str()),

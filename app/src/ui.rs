@@ -395,8 +395,12 @@ impl App {
                 continue;
             }
             for part in tok.split(['|', '*', '?', '<', '>', '"']) {
-                if !part.is_empty() {
-                    out.push(part.to_ascii_lowercase());
+                if part.is_empty() {
+                    continue;
+                }
+                out.push(part.to_ascii_lowercase());
+                if let Some((pieces, ext)) = crate::query::split_parts(part) {
+                    out.extend(pieces.into_iter().chain(ext).map(|p| p.to_ascii_lowercase()));
                 }
             }
         }

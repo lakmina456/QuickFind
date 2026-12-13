@@ -21,6 +21,9 @@ fn sample() -> Index {
         ("notes.txt", 0, NONE, 500),
         ("Café menu.pdf", 0, NONE, 20_000),
         ("beachball.png", 1, NONE, 0),
+        ("prompt v2.md", 0, NONE, 10),
+        ("resume_master_prompt.md", 0, NONE, 10),
+        ("md_prompt.docx", 0, NONE, 10),
     ];
     for (name, dir, self_dir, size) in rows {
         let attrs = if self_dir != NONE { ATTR_DIRECTORY } else { 0 };
@@ -60,6 +63,38 @@ fn searches() {
     assert_eq!(names("regex:^b.*g$", o), vec!["beachball.png"]);
     let d = Options { diacritics: true, ..o };
     assert_eq!(names("cafe", d), Vec::<String>::new());
+}
+#[test]
+fn remembered_parts() {
+    let o = Options::default();
+    // name and extension matched separately, not only as one run of text
+    assert_eq!(names("prompt.md", o), vec!["prompt v2.md", "resume_master_prompt.md"]);
+    assert_eq!(names("prompt.m", o), vec!["prompt v2.md", "resume_master_prompt.md"]);
+    assert_eq!(names("master_prompt", o), vec!["resume_master_prompt.md"]);
+    assert_eq!(names("prompt_master", o), vec!["resume_master_prompt.md"]);
+    assert_eq!(names("prompt.png", o), Vec::<String>::new());
+    assert_eq!(names("holiday.jpg", o), vec!["Holiday Beach.JPG"]);
+    assert_eq!(names("case:Holiday.jpg", o), Vec::<String>::new());
+    assert_eq!(split_parts("prompt"), None);
+    assert_eq!(split_parts(".gitignore"), None);
+}
+#[test]
+fn ranking() {
+    let idx = sample();
+    let rank = |q: &str, name: &str| {
+        let q = compile(q, &Options::default()).unwrap();
+        let e = idx.entries.iter().find(|e| idx.name(e) == name).unwrap();
+        assert!(q.matches(&idx, e));
+        q.rank(&idx, e)
+    };
+    assert_eq!(rank("notes.txt", "notes.txt"), 0);
+    assert_eq!(rank("notes", "notes.txt"), 0);
+    assert_eq!(rank("prompt", "prompt v2.md"), 1);
+    assert_eq!(rank("prompt", "resume_master_prompt.md"), 2);
+    assert_eq!(rank("prompt.md", "resume_master_prompt.md"), 2);
+    assert_eq!(rank("prompt.md", "prompt v2.md"), 3);
+    assert_eq!(rank("beach | cafe", "Café menu.pdf"), 1);
+    assert_eq!(rank("prompt ext:md", "prompt v2.md"), 1);
 }
 #[test]
 fn sizes() {

@@ -53,6 +53,8 @@ impl Mods {
 
 enum TextMode {
     Contains(String),
+    /// Plain text that splits into parts (see `split_parts`): the whole text in a row, or every part anywhere in the name.
+    Parts { whole: String, pieces: Vec<String>, ext: Option<String> },
     Equals(String),
     Starts(String),
     Ends(String),
@@ -360,11 +362,32 @@ impl<'a> Parser<'a> {
             TextMode::Ends(norm(&text_norm))
         } else if whole_word {
             TextMode::Word(norm(&text_norm))
+        } else if let (false, Some((pieces, ext))) = (path, split_parts(&text_norm)) {
+            TextMode::Parts {
+                whole: norm(&text_norm),
+                pieces: pieces.iter().map(|p| norm(p)).collect(),
+                ext: ext.map(|x| norm(&x)),
+            }
         } else {
             TextMode::Contains(norm(&text_norm))
         };
         Some(leaf(Term::Text(TextTerm { mode, case, diacritics, path }), mods))
     }
+}
+
+/// Split a remembered name like "prompt.txt" or "master_prompt" into its parts: the words
+/// (cut at `_` and `-`) and the extension (what follows the last `.`). Used so "prompt.txt"
+/// also finds "prompt v2.txt" and "master-prompt.txt". `None` when there is only one part.
+pub fn split_parts(text: &str) -> Option<(Vec<String>, Option<String>)> {
+    let (stem, ext) = match text.rsplit_once('.') {
+        Some((s, x)) if !x.is_empty() && !s.is_empty() => (s, Some(x.to_string())),
+        _ => (text, None),
+    };
+    let pieces: Vec<String> = stem.split(['.', '_', '-']).filter(|p| !p.is_empty()).map(String::from).collect();
+    if pieces.len() + ext.iter().len() < 2 {
+        return None;
+    }
+    Some((pieces, ext))
 }
 
 fn leaf(term: Term, m: &Mods) -> Node {

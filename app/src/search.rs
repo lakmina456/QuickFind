@@ -1,7 +1,7 @@
 //! Background search: filters and sorts the index without blocking the window.
 
 use crate::index::{Entry, Index};
-use crate::query::{compile, Options};
+use crate::query::{compile, Options, Query};
 use rayon::prelude::*;
 use std::cmp::Ordering;
 use std::collections::HashMap;
@@ -114,7 +114,7 @@ pub fn spawn(index: Arc<RwLock<Index>>, rx: Receiver<Request>, tx: Sender<Reply>
                         }
                         ids.retain(|&i| counts[idx.fold(&entries[i as usize])] > 1);
                     }
-                    sort(&idx, &mut ids, req.sort, req.ascending);
+                    sort(&idx, &q, &mut ids, req.sort, req.ascending);
                     if let Some(n) = q.count {
                         ids.truncate(n);
                     }
@@ -148,9 +148,17 @@ fn by_name(idx: &Index, a: &Entry, b: &Entry) -> Ordering {
     idx.fold(a).cmp(idx.fold(b)).then_with(|| idx.name(a).cmp(idx.name(b)))
 }
 
-fn sort(idx: &Index, ids: &mut [u32], key: SortKey, ascending: bool) {
+fn sort(idx: &Index, q: &Query, ids: &mut [u32], key: SortKey, ascending: bool) {
     let e = |i: &u32| &idx.entries[*i as usize];
     match key {
+        // `ids` are already in name order; a stable sort on the fit keeps that order within each fit.
+        SortKey::Name if !q.is_empty => {
+            let mut ranked: Vec<(u8, u32)> = ids.par_iter().map(|i| (q.rank(idx, e(i)), *i)).collect();
+            ranked.par_sort_by_key(|r| r.0);
+            for (slot, (_, i)) in ids.iter_mut().zip(ranked) {
+                *slot = i;
+            }
+        }
         SortKey::Name => {}
         SortKey::Path => ids.par_sort_by(|a, b| {
             let (x, y) = (e(a), e(b));
