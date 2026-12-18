@@ -117,8 +117,32 @@ impl App {
                 0 => {
                     ui.label(RichText::new("Appearance").strong());
                     ui.horizontal(|ui| {
-                        changed |= ui.radio_value(&mut self.settings.dark, true, "Dark").changed();
-                        changed |= ui.radio_value(&mut self.settings.dark, false, "Light").changed();
+                        let mut mode = if self.settings.follow_system { 2 } else { self.settings.dark as u8 };
+                        let before = mode;
+                        ui.radio_value(&mut mode, 0, "Light");
+                        ui.radio_value(&mut mode, 1, "Dark");
+                        ui.radio_value(&mut mode, 2, "Same as Windows");
+                        if mode != before {
+                            self.settings.follow_system = mode == 2;
+                            if mode < 2 {
+                                self.settings.dark = mode == 1;
+                            } else if let Some(t) = ui.ctx().system_theme() {
+                                self.settings.dark = t == egui::Theme::Dark;
+                            }
+                            changed = true;
+                        }
+                    });
+                    ui.horizontal(|ui| {
+                        ui.label(format!("Zoom {:.0}%", ui.ctx().zoom_factor() * 100.0));
+                        if ui.small_button("\u{2212}").on_hover_text("Ctrl+minus").clicked() {
+                            egui::gui_zoom::zoom_out(ui.ctx());
+                        }
+                        if ui.small_button("+").on_hover_text("Ctrl+plus").clicked() {
+                            egui::gui_zoom::zoom_in(ui.ctx());
+                        }
+                        if ui.small_button("100%").on_hover_text("Ctrl+0").clicked() {
+                            ui.ctx().set_zoom_factor(1.0);
+                        }
                     });
                     ui.horizontal(|ui| {
                         changed |= ui.radio_value(&mut self.settings.compact, false, "Comfortable rows").changed();

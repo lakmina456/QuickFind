@@ -89,9 +89,25 @@ impl App {
                 let mut ch = false;
                 ch |= toggle(ui, &mut self.settings.preview, "Preview pane", "");
                 if toggle(ui, &mut self.settings.dark, "Dark theme", "") {
+                    self.settings.follow_system = false;
                     theme::apply(ctx, self.settings.dark, &self.settings.accent);
                     ch = true;
                 }
+                if toggle(ui, &mut self.settings.follow_system, "Theme follows Windows", "") {
+                    ch = true;
+                }
+                ui.menu_button(format!("Zoom ({:.0}%)", ctx.zoom_factor() * 100.0), |ui| {
+                    if ui.add(egui::Button::new("Zoom in").shortcut_text("Ctrl++")).clicked() {
+                        egui::gui_zoom::zoom_in(ctx);
+                    }
+                    if ui.add(egui::Button::new("Zoom out").shortcut_text("Ctrl+-")).clicked() {
+                        egui::gui_zoom::zoom_out(ctx);
+                    }
+                    if ui.add(egui::Button::new("Actual size").shortcut_text("Ctrl+0")).clicked() {
+                        ctx.set_zoom_factor(1.0);
+                        ui.close_menu();
+                    }
+                });
                 if ui.add(egui::Button::new("Command palette").shortcut_text("Ctrl+K")).clicked() {
                     self.show_palette = true;
                     self.palette_query.clear();

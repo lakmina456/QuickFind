@@ -40,6 +40,10 @@ pub struct Settings {
     pub suggest: bool,
     /// The welcome page has been seen (false only on a first start).
     pub welcomed: bool,
+    /// Follow the Windows light/dark setting instead of `dark`.
+    pub follow_system: bool,
+    /// Interface zoom (1.0 = 100%), changed with Ctrl+plus / Ctrl+minus / Ctrl+0.
+    pub zoom: f32,
 }
 
 impl Default for Settings {
@@ -68,6 +72,8 @@ impl Default for Settings {
             history: crate::history::Mode::Keep,
             suggest: true,
             welcomed: false,
+            follow_system: false,
+            zoom: 1.0,
         }
     }
 }
@@ -75,6 +81,9 @@ impl Default for Settings {
 fn file() -> PathBuf {
     crate::index::cache_path().with_file_name("settings.txt")
 }
+
+pub const ZOOM_MIN: f32 = 0.6;
+pub const ZOOM_MAX: f32 = 2.0;
 
 impl Settings {
     pub fn load() -> Settings {
@@ -117,6 +126,8 @@ impl Settings {
                 "history" => s.history = crate::history::Mode::from_setting(v),
                 "suggest" => s.suggest = b,
                 "welcomed" => s.welcomed = b,
+                "follow_system" => s.follow_system = b,
+                "zoom" => s.zoom = v.parse::<f32>().ok().filter(|z| z.is_finite()).unwrap_or(1.0).clamp(ZOOM_MIN, ZOOM_MAX),
                 "drives_off" => s.drives_off = v.split(';').filter(|d| !d.is_empty()).map(String::from).collect(),
                 _ => {}
             }
@@ -161,6 +172,8 @@ impl Settings {
             ("history", self.history.as_setting().to_string()),
             ("suggest", f(self.suggest).to_string()),
             ("welcomed", f(self.welcomed).to_string()),
+            ("follow_system", f(self.follow_system).to_string()),
+            ("zoom", format!("{:.2}", self.zoom)),
         ];
         let text: String = lines.iter().map(|(k, v)| format!("{k}={v}\n")).collect();
         if let Some(p) = file().parent() {

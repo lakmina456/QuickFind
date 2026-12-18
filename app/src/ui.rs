@@ -170,6 +170,7 @@ impl App {
         crate::locale::set_date_override(&settings.date_format);
         settings.apply_rules();
         setup_style(&cc.egui_ctx, settings.dark, &settings.accent);
+        cc.egui_ctx.set_zoom_factor(settings.zoom);
         egui_extras::install_image_loaders(&cc.egui_ctx);
         let index = Arc::new(RwLock::new(Index::default()));
         let progress = Arc::new(Progress::default());
@@ -360,6 +361,27 @@ impl App {
         std::thread::spawn(move || {
             let _ = tx.send(crate::actions::zip(&paths, &dest));
         });
+    }
+
+    /// Keep the theme in step with Windows (when chosen) and remember the zoom the user picked.
+    fn follow_display(&mut self, ctx: &egui::Context) {
+        if self.settings.follow_system {
+            if let Some(t) = ctx.system_theme() {
+                let dark = t == egui::Theme::Dark;
+                if dark != self.settings.dark {
+                    self.settings.dark = dark;
+                    self.theme_dirty = true;
+                }
+            }
+        }
+        let z = ctx.zoom_factor().clamp(crate::settings::ZOOM_MIN, crate::settings::ZOOM_MAX);
+        if (z - ctx.zoom_factor()).abs() > 0.001 {
+            ctx.set_zoom_factor(z);
+        }
+        if (z - self.settings.zoom).abs() > 0.001 && !ctx.input(|i| i.any_touches()) {
+            self.settings.zoom = z;
+            self.save_settings();
+        }
     }
 
     /// Undo the last rename or move (on a worker thread; a cross-drive move can take a while).
@@ -858,6 +880,7 @@ impl eframe::App for App {
     }
 
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        self.follow_display(ctx);
         if self.theme_dirty {
             theme::apply(ctx, self.settings.dark, &self.settings.accent);
             self.theme_dirty = false;
