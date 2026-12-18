@@ -46,7 +46,9 @@ impl App {
         ui.painter().rect_filled(rect, r, fill);
         ui.painter().rect_stroke(rect, r, Stroke::new(1.0_f32, pal.accent.gamma_multiply(0.55)), StrokeKind::Inside);
         ui.painter().circle_filled(pos2(rect.left() + 14.0, rect.center().y), 3.5, pal.accent);
+        let name = galley.text().to_string();
         ui.painter().galley(pos2(rect.left() + 24.0, rect.center().y - galley.size().y / 2.0), galley, pal.accent_ink);
+        crate::widgets::accessible(ui, &resp, rect, 13, egui::WidgetType::Button, &name, None);
         if resp.on_hover_text("A new version of QuickFind is available").on_hover_cursor(CursorIcon::PointingHand).clicked() {
             self.show_update = true;
         }

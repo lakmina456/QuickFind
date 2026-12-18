@@ -140,6 +140,12 @@ impl<'a> TableView<'a> {
                             CornerRadius { nw: if i == 0 { 15 } else { 0 }, ne: if i + 1 == n_cols { 15 } else { 0 }, sw: 0, se: 0 };
                         ui.painter().rect_filled(rect, radius, pal.panel2);
                         let resp = ui.interact(rect, ui.id().with(col.title), Sense::click());
+                        let sorted_name = match (col.key == self.sort, self.ascending) {
+                            (true, true) => format!("{}, sorted ascending", col.title),
+                            (true, false) => format!("{}, sorted descending", col.title),
+                            _ => format!("Sort by {}", col.title),
+                        };
+                        crate::widgets::accessible(ui, &resp, rect.shrink(2.0), 4.0, egui::WidgetType::Button, &sorted_name, None);
                         ui.painter().hline(rect.x_range(), rect.bottom() - 0.5, Stroke::new(1.0_f32, pal.line));
                         let sorted = col.key == self.sort;
                         let color = if resp.hovered() || sorted { pal.text } else { pal.dim };
@@ -179,6 +185,15 @@ impl<'a> TableView<'a> {
                         });
                     }
                     let resp = row.response();
+                    // Screen readers hear the name, the folder and whether the row is selected.
+                    resp.widget_info(|| {
+                        let name = format!("{}, in {}", self.index.name(e), self.index.dir_path(e));
+                        egui::WidgetInfo::selected(egui::WidgetType::SelectableLabel, true, selected, name)
+                    });
+                    if resp.has_focus() {
+                        let band = resp.rect.shrink2(Vec2::new(4.0, 1.0));
+                        ui_focus(&resp, band, self.pal.accent);
+                    }
                     if resp.double_clicked() {
                         actions.push(RowAction::Open(id));
                     } else if resp.clicked() || resp.secondary_clicked() {
@@ -427,6 +442,11 @@ pub fn draw_icon(ui: &mut egui::Ui, e: &Entry, ext: &str, pal: &Pal, icons: &std
         let b = Rect::from_min_max(page.left_bottom() + Vec2::new(1.5, -5.5), page.right_bottom() - Vec2::new(1.5, 1.5));
         p.rect_filled(b, 1.5, c);
     }
+}
+
+/// Focus ring for a result row, drawn on the row's own layer.
+fn ui_focus(resp: &egui::Response, band: egui::Rect, accent: egui::Color32) {
+    resp.ctx.layer_painter(resp.layer_id).rect_stroke(band, 8.0, Stroke::new(2.0_f32, accent), egui::StrokeKind::Inside);
 }
 
 #[cfg(test)]

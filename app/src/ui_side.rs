@@ -96,6 +96,7 @@ impl App {
         let color = if resp.hovered() { pal.text } else { pal.dim };
         ui.painter().text(pos2(rect.left() + 20.0, rect.center().y), Align2::CENTER_CENTER, "\u{E713}", theme::icons(14.0), color);
         ui.painter().text(pos2(rect.left() + 38.0, rect.center().y), Align2::LEFT_CENTER, "Index settings", theme::regular(13.0), color);
+        crate::widgets::accessible(ui, &resp, rect, 10.0, egui::WidgetType::Button, "Index settings", None);
         let resp = resp.on_hover_cursor(CursorIcon::PointingHand);
         let id = egui::Id::new("index-settings-popup");
         if resp.clicked() {
@@ -161,5 +162,7 @@ fn nav_row(ui: &mut egui::Ui, pal: &Pal, glyph: &str, label: &str, count: &str, 
         color,
     );
     let _ = Margin::ZERO;
+    let name = if count.is_empty() { label.to_string() } else { format!("{label}, {count}") };
+    crate::widgets::accessible(ui, &resp, rect, 10.0, egui::WidgetType::SelectableLabel, &name, Some(selected));
     resp.on_hover_cursor(CursorIcon::PointingHand)
 }

@@ -12,6 +12,12 @@ ignore = [
     # chrono is unmaintained (no known vulnerability). QuickFind uses it in dates.rs, locale.rs and
     # applog.rs for local time and strftime patterns; moving to jiff is planned. Remove this line then.
     { id = "RUSTSEC-2026-0543", reason = "unmaintained, no vulnerability; migration to jiff planned" },
+    # quick-xml 0.30 comes only through eframe's Linux screen-reader stack (accesskit_unix / AT-SPI).
+    # QuickFind turns accesskit on for Windows and macOS only, so no shipped build contains it, but
+    # cargo deny merges features across targets. Remove both lines when eframe is upgraded and
+    # accesskit is turned on for Linux (check: cargo tree --target x86_64-unknown-linux-gnu -i quick-xml).
+    { id = "RUSTSEC-2026-0194", reason = "not in any shipped build: Linux build does not enable accesskit" },
+    { id = "RUSTSEC-2026-0195", reason = "not in any shipped build: Linux build does not enable accesskit" },
 ]
 
 [licenses]

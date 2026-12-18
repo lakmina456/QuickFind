@@ -1,7 +1,10 @@
 //! Small drawn controls shared by the window: pill buttons, icon buttons, links.
 
 use crate::theme::Pal;
-use eframe::egui::{self, vec2, Align2, Color32, CornerRadius, CursorIcon, FontId, Response, Sense, Stroke, StrokeKind, Ui, Vec2};
+use eframe::egui::{
+    self, vec2, Align2, Color32, CornerRadius, CursorIcon, FontId, Rect, Response, Sense, Stroke, StrokeKind, Ui, Vec2, WidgetInfo,
+    WidgetType,
+};
 
 pub struct Look {
     pub fill: Color32,
@@ -16,8 +19,45 @@ pub struct Look {
     pub min_w: f32,
 }
 
+/// Gives a drawn control a role and name for screen readers (Narrator, NVDA, VoiceOver) and draws
+/// a 2 px accent ring around it while it has keyboard focus. `selected` marks a toggle's state.
+pub fn accessible(
+    ui: &Ui,
+    resp: &Response,
+    rect: Rect,
+    radius: impl Into<CornerRadius>,
+    typ: WidgetType,
+    label: &str,
+    selected: Option<bool>,
+) {
+    let enabled = ui.is_enabled();
+    resp.widget_info(|| match selected {
+        Some(on) => WidgetInfo::selected(typ, enabled, on, label),
+        None => WidgetInfo::labeled(typ, enabled, label),
+    });
+    focus_ring(ui, resp, rect, radius);
+}
+
+/// The keyboard focus ring (WCAG 2.4.7): 2 px in the accent colour, just outside the control.
+pub fn focus_ring(ui: &Ui, resp: &Response, rect: Rect, radius: impl Into<CornerRadius>) {
+    if resp.has_focus() {
+        let accent = crate::theme::get(ui.ctx()).accent;
+        ui.painter().rect_stroke(rect.expand(1.0), radius, Stroke::new(2.0_f32, accent), StrokeKind::Outside);
+    }
+}
+
 /// A rounded button that draws itself (no egui button chrome).
 pub fn button(ui: &mut Ui, label: &str, look: &Look) -> Response {
+    toggle_button(ui, label, look, None)
+}
+
+/// Like `button`, and screen readers hear whether it is on.
+pub fn toggle_button(ui: &mut Ui, label: &str, look: &Look, on: Option<bool>) -> Response {
+    drawn(ui, label, label, look, on)
+}
+
+/// The drawn button; `name` is what screen readers say when the label is a symbol (".*", "Aa").
+fn drawn(ui: &mut Ui, label: &str, name: &str, look: &Look, on: Option<bool>) -> Response {
     let galley = ui.painter().layout_no_wrap(label.to_string(), look.font.clone(), look.text);
     let w = (galley.size().x + look.pad_x * 2.0).max(look.min_w);
     let (rect, resp) = ui.allocate_exact_size(vec2(w, look.height), Sense::click());
@@ -32,6 +72,7 @@ pub fn button(ui: &mut Ui, label: &str, look: &Look) -> Response {
     let galley = ui.painter().layout_no_wrap(label.to_string(), look.font.clone(), color);
     let pos = rect.center() - galley.size() / 2.0;
     ui.painter().galley(pos, galley, color);
+    accessible(ui, &resp, rect, r, if on.is_some() { WidgetType::SelectableLabel } else { WidgetType::Button }, name, on);
     resp.on_hover_cursor(CursorIcon::PointingHand)
 }
 
@@ -49,7 +90,7 @@ pub fn chip(ui: &mut Ui, pal: &Pal, label: &str, on: bool) -> Response {
         pad_x: 13.0,
         min_w: 0.0,
     };
-    button(ui, label, &look)
+    toggle_button(ui, label, &look, Some(on))
 }
 
 /// Segment inside a segmented control (file-type pills): accent fill when selected.
@@ -66,11 +107,11 @@ pub fn segment(ui: &mut Ui, pal: &Pal, label: &str, on: bool, min_w: f32) -> Res
         pad_x: 14.0,
         min_w,
     };
-    button(ui, label, &look)
+    toggle_button(ui, label, &look, Some(on))
 }
 
-/// Option toggle inside the search card (Aa, Word, Path, é, .*).
-pub fn option(ui: &mut Ui, pal: &Pal, label: &str, on: bool) -> Response {
+/// Option toggle inside the search card (Aa, Word, Path, é, .*); `name` is the spoken name.
+pub fn option(ui: &mut Ui, pal: &Pal, label: &str, name: &str, on: bool) -> Response {
     let look = Look {
         fill: if on { pal.accent_fill } else { Color32::TRANSPARENT },
         fill_hover: if on { pal.accent_fill } else { pal.hover },
@@ -83,7 +124,7 @@ pub fn option(ui: &mut Ui, pal: &Pal, label: &str, on: bool) -> Response {
         pad_x: 10.0,
         min_w: 42.0,
     };
-    button(ui, label, &look)
+    drawn(ui, label, name, &look, Some(on))
 }
 
 /// Secondary action button (panel2 fill, outlined, radius 10).
@@ -129,6 +170,7 @@ pub fn icon_button(ui: &mut Ui, pal: &Pal, glyph: &str, size: Vec2, hover_fill: 
     }
     let color = if hovered { pal.text } else { pal.dim };
     ui.painter().text(rect.center(), Align2::CENTER_CENTER, glyph, crate::theme::icons(14.0), color);
+    accessible(ui, &resp, rect, 8.0, WidgetType::Button, tip, None);
     resp.on_hover_text(tip).on_hover_cursor(CursorIcon::PointingHand)
 }
 

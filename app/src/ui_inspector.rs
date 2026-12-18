@@ -257,6 +257,15 @@ impl App {
                                 if n == self.palette_idx || resp.hovered() {
                                     ui.painter().rect_filled(rect, 8.0, pal.sel);
                                 }
+                                crate::widgets::accessible(
+                                    ui,
+                                    &resp,
+                                    rect,
+                                    8.0,
+                                    egui::WidgetType::SelectableLabel,
+                                    &format!("{title}, {hint}"),
+                                    Some(n == self.palette_idx),
+                                );
                                 ui.painter().text(
                                     pos2(rect.left() + 8.0, rect.center().y),
                                     Align2::LEFT_CENTER,

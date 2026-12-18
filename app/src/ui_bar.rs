@@ -231,7 +231,10 @@ impl App {
                                             ("Word", "Whole words (Ctrl+B)", &mut o.whole_word),
                                             ("Aa", "Match case (Ctrl+I)", &mut o.case),
                                         ] {
-                                            if widgets::option(ui, &pal, label, *flag).on_hover_text(tip).clicked() {
+                                            if widgets::option(ui, &pal, label, tip.split(" (").next().unwrap_or(tip), *flag)
+                                                .on_hover_text(tip)
+                                                .clicked()
+                                            {
                                                 *flag = !*flag;
                                                 changed = true;
                                             }
@@ -525,5 +528,6 @@ fn caption(ui: &mut egui::Ui, pal: &Pal, glyph: &str, size: egui::Vec2, hover: C
         pal.dim
     };
     ui.painter().text(pos2(rect.center().x, rect.center().y), Align2::CENTER_CENTER, glyph, theme::icons(10.0), color);
+    widgets::accessible(ui, &resp, rect.shrink(2.0), 0.0, egui::WidgetType::Button, tip, None);
     resp.on_hover_text(tip)
 }
