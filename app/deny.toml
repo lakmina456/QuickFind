@@ -1,0 +1,48 @@
+# cargo deny check: licences, known vulnerabilities, banned or duplicate crates, crate sources.
+# Runs in CI (.github/workflows/ci.yml). Run locally with: cargo deny check
+
+[graph]
+targets = ["x86_64-pc-windows-msvc", "x86_64-pc-windows-gnu", "x86_64-unknown-linux-gnu"]
+
+[advisories]
+# RustSec advisories: vulnerable crates fail the check; unmaintained ones in direct dependencies too.
+yanked = "deny"
+unmaintained = "workspace"
+ignore = [
+    # chrono is unmaintained (no known vulnerability). QuickFind uses it in dates.rs, locale.rs and
+    # applog.rs for local time and strftime patterns; moving to jiff is planned. Remove this line then.
+    { id = "RUSTSEC-2026-0543", reason = "unmaintained, no vulnerability; migration to jiff planned" },
+]
+
+[licenses]
+# Permissive licences only; anything else needs a decision and an entry here.
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Zlib",
+    "Unicode-3.0",
+    "BSL-1.0",
+    "CC0-1.0",
+    "OFL-1.1",
+]
+confidence-threshold = 0.9
+
+# egui's built-in fonts include Ubuntu-Light under the Ubuntu Font Licence (a permissive font licence).
+exceptions = [{ crate = "epaint_default_fonts", allow = ["Ubuntu-font-1.0"] }]
+
+[licenses.private]
+# QuickFind itself is not published to crates.io (publish = false), so it needs no licence field here.
+ignore = true
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]

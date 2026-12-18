@@ -13,6 +13,10 @@ jobs:
       # Without a signature Windows SmartScreen shows "Unknown publisher" and antivirus
       # tools treat the installer as suspicious. See README > "Code signing".
       SIGN: ${{ secrets.AZURE_CLIENT_ID != '' }}
+      # An unsigned release fails, unless the tag is a pre-release (v1.2.0-beta.1) or the repository
+      # variable ALLOW_UNSIGNED is set to true (for example while the signing account is being set up).
+      PRERELEASE: ${{ contains(github.ref_name, '-') }}
+      ALLOW_UNSIGNED: ${{ vars.ALLOW_UNSIGNED == 'true' }}
     steps:
       - uses: actions/checkout@v4
       # The in-app updater compares the running version (Cargo.toml) with the release tag.
@@ -22,7 +26,16 @@ jobs:
           $tag = "${{ github.ref_name }}".TrimStart('v')
           $cargo = (Select-String -Path app\Cargo.toml -Pattern '^version\s*=\s*"([^"]+)"' | Select-Object -First 1).Matches[0].Groups[1].Value
           if ($tag -ne $cargo) { throw "Tag v$tag does not match app/Cargo.toml version $cargo. Run scripts\release.ps1 $tag to bump and tag." }
+      - name: Refuse to build an unsigned release
+        if: env.SIGN != 'true' && env.PRERELEASE != 'true' && env.ALLOW_UNSIGNED != 'true'
+        run: throw "Signing secrets (AZURE_*) are not configured. Configure them, tag a pre-release (v1.2.0-beta.1), or set the repository variable ALLOW_UNSIGNED=true."
       - run: rustup toolchain install stable-x86_64-pc-windows-msvc --profile minimal
+      # Vulnerable, yanked or wrongly licensed crates stop the release (rules in app/deny.toml).
+      - name: Supply-chain check
+        working-directory: app
+        run: |
+          cargo install cargo-deny --locked
+          cargo deny check
       # Never ship a build whose tests fail.
       - run: cargo test --release
         working-directory: app
@@ -85,13 +98,21 @@ jobs:
           }
       - name: Warn when unsigned
         if: env.SIGN != 'true'
-        run: Write-Host "::warning::Release is NOT code-signed. Windows SmartScreen will warn users. Configure the AZURE_* secrets to sign."
+        run: Write-Host "::warning::Release is NOT code-signed (allowed only for a pre-release or with ALLOW_UNSIGNED). Windows SmartScreen will warn users."
+
+      # Software bill of materials (CycloneDX JSON) listing every crate in the build.
+      - name: SBOM
+        working-directory: app
+        run: |
+          cargo install cargo-cyclonedx --locked
+          cargo cyclonedx --format json --spec-version 1.5 --target x86_64-pc-windows-msvc
+          Move-Item quickfind.cdx.json ..\QuickFind-sbom.cdx.json
 
       # Checksums for the in-app updater (a fallback to GitHub's own asset digests).
       # Must run after signing: signing changes the bytes.
       - name: Checksums
         run: |
-          $files = @("app\target\release\QuickFind.exe", "QuickFind-windows-x64.zip") + (Get-ChildItem dist\QuickFind-Setup-*.exe).FullName
+          $files = @("app\target\release\QuickFind.exe", "QuickFind-windows-x64.zip", "QuickFind-sbom.cdx.json") + (Get-ChildItem dist\QuickFind-Setup-*.exe).FullName
           $lines = foreach ($f in $files) { "{0}  {1}" -f (Get-FileHash $f -Algorithm SHA256).Hash.ToLower(), (Split-Path $f -Leaf) }
           [IO.File]::WriteAllText("SHA256SUMS.txt", (($lines -join "`n") + "`n"))
           Get-Content SHA256SUMS.txt
@@ -103,4 +124,6 @@ jobs:
             QuickFind-windows-x64.zip
             dist/QuickFind-Setup-*.exe
             SHA256SUMS.txt
+            QuickFind-sbom.cdx.json
+          prerelease: ${{ env.PRERELEASE == 'true' }}
           generate_release_notes: true

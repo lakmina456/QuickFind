@@ -2,6 +2,7 @@
 name = "quickfind"
 version = "0.2.1"
 edition = "2021"
+publish = false
 
 [[bin]]
 name = "QuickFind"
