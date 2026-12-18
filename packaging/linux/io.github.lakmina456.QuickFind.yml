@@ -1,0 +1,38 @@
+# Flatpak manifest. Build with:
+#   flatpak-builder --user --install build packaging/linux/io.github.lakmina456.QuickFind.yml
+# It packages the release binary built by scripts/package-linux.sh (dist/QuickFind).
+app-id: io.github.lakmina456.QuickFind
+runtime: org.freedesktop.Platform
+runtime-version: '24.08'
+sdk: org.freedesktop.Sdk
+command: QuickFind
+finish-args:
+  # A file search tool is useless inside the sandbox, which hides most of the disk.
+  # host gives read and write access to the whole file system, as the plan asks;
+  # Flathub reviewers accept it for file managers and search tools.
+  - --filesystem=host
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --device=dri
+  # Update checks, and usage counts only when the user turns them on.
+  - --share=network
+  # Tray icon (StatusNotifierItem).
+  - --talk-name=org.kde.StatusNotifierWatcher
+modules:
+  - name: quickfind
+    buildsystem: simple
+    build-commands:
+      - install -Dm755 QuickFind /app/bin/QuickFind
+      - install -Dm644 quickfind.desktop /app/share/applications/io.github.lakmina456.QuickFind.desktop
+      - install -Dm644 QuickFind.png /app/share/icons/hicolor/256x256/apps/io.github.lakmina456.QuickFind.png
+      - install -Dm644 io.github.lakmina456.QuickFind.metainfo.xml /app/share/metainfo/io.github.lakmina456.QuickFind.metainfo.xml
+    sources:
+      - type: file
+        path: ../../dist/QuickFind
+      - type: file
+        path: quickfind.desktop
+      - type: file
+        path: ../../app/assets/QuickFind.png
+      - type: file
+        path: io.github.lakmina456.QuickFind.metainfo.xml

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- AppStream data for software centres (GNOME Software, KDE Discover, Flathub).
+     The app id follows the GitHub repository; change it in all four places
+     (this file, the .desktop Icon, the Flatpak manifest, package-linux.sh)
+     if the product moves to its own domain. -->
+<component type="desktop-application">
+  <id>io.github.lakmina456.QuickFind</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <!-- PLACEHOLDER: set to the licence the owner chooses (see "Needs you" in progress.md). -->
+  <project_license>LicenseRef-proprietary</project_license>
+  <name>QuickFind</name>
+  <summary>Find any file on your computer as you type</summary>
+  <description>
+    <p>QuickFind indexes your drives once and then finds files by name, path, size,
+    date or content in a fraction of a second.</p>
+  </description>
+  <launchable type="desktop-id">io.github.lakmina456.QuickFind.desktop</launchable>
+  <url type="homepage">https://github.com/lakmina456/QuickFind</url>
+  <provides><binary>QuickFind</binary></provides>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="0.2.1" date="2026-12-18"/>
+  </releases>
+</component>

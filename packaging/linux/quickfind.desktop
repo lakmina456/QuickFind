@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=QuickFind
+GenericName=File search
+Comment=Find any file on your computer as you type
+Exec=QuickFind
+Icon=io.github.lakmina456.QuickFind
+Terminal=false
+Categories=Utility;FileTools;Core;
+Keywords=search;find;files;locate;everything;
+StartupWMClass=QuickFind
