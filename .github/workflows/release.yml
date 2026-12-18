@@ -17,6 +17,9 @@ jobs:
       # variable ALLOW_UNSIGNED is set to true (for example while the signing account is being set up).
       PRERELEASE: ${{ contains(github.ref_name, '-') }}
       ALLOW_UNSIGNED: ${{ vars.ALLOW_UNSIGNED == 'true' }}
+      # The signer's name as Windows shows it (the certificate's common name). Built into the exe,
+      # so a running copy only runs updates signed by this publisher (see app/src/trust.rs).
+      QUICKFIND_PUBLISHER: ${{ vars.QUICKFIND_PUBLISHER }}
     steps:
       - uses: actions/checkout@v4
       # The in-app updater compares the running version (Cargo.toml) with the release tag.

@@ -25,6 +25,7 @@ mod sysinfo;
 mod table;
 mod theme;
 mod tray;
+mod trust;
 mod ui;
 mod undo;
 mod update;

@@ -7,6 +7,12 @@
 //! * An installed copy (Inno Setup, `unins000.exe` next to the program) runs the new
 //!   setup silently; a portable copy swaps its own `.exe` and starts the new one.
 //!
+//! * Before anything runs, its Authenticode signature is checked (see trust.rs): it must
+//!   be valid and come from the same publisher as the running copy.
+//! * IT can turn updates off, pin a version or point to an internal feed by policy
+//!   (DisableUpdates, PinVersion, UpdateFeedUrl). A copy in Program Files that was not
+//!   installed by our setup (for example an MSI) never replaces itself.
+//!
 //! Network access uses WinHTTP, so the system proxy and certificate store apply and
 //! no TLS library is bundled.
 
@@ -145,6 +151,10 @@ impl Updater {
             *g = Status::Checking;
         }
         self.ctx.request_repaint();
+        if updates_off() {
+            self.set(Status::Failed { error: OFF_BY_POLICY.into(), release: None });
+            return;
+        }
         let s = match latest() {
             Ok(Some(r)) => Status::Available(r),
             Ok(None) => Status::UpToDate,
@@ -155,6 +165,9 @@ impl Updater {
 
     /// Download and verify the update on a worker thread.
     pub fn download(&self) {
+        if updates_off() {
+            return;
+        }
         let Some(release) = self.status().release().cloned() else { return };
         let Some(asset) = release.asset.clone() else { return };
         if self.status().busy() {
@@ -182,7 +195,7 @@ impl Updater {
     /// Hand over to the new version. On Ok the caller must exit the app right away.
     pub fn install(&self) -> Result<(), String> {
         let Status::Ready { file, release } = self.status() else { return Err("Nothing to install yet".into()) };
-        let r = apply(&file);
+        let r = if updates_off() { Err(OFF_BY_POLICY.to_string()) } else { crate::trust::check_update(&file).and_then(|_| apply(&file)) };
         if let Err(e) = &r {
             self.set(Status::Failed { error: e.clone(), release: Some(release) });
         }
@@ -222,31 +235,81 @@ pub fn is_newer(latest: &str, current: &str) -> bool {
     }
 }
 
-/// Ask GitHub for the latest published release. Ok(None): this copy is current.
+const OFF_BY_POLICY: &str = "Updates are turned off by your organization.";
+
+fn updates_off() -> bool {
+    crate::policy::get_bool("DisableUpdates") == Some(true)
+}
+
+/// Where to ask for the latest release: GitHub, or an internal feed set by policy (https only).
+pub fn feed_url() -> String {
+    match crate::policy::get_string("UpdateFeedUrl").map(|u| u.trim().to_string()) {
+        Some(u) if u.to_ascii_lowercase().starts_with("https://") => u,
+        Some(u) if !u.is_empty() => {
+            crate::applog::warn(format!("UpdateFeedUrl policy ignored: not an https address ({u})"));
+            default_feed()
+        }
+        _ => default_feed(),
+    }
+}
+
+fn default_feed() -> String {
+    format!("https://api.github.com/repos/{REPO}/releases/latest")
+}
+
+/// The host part of an https address ("https://h/x" -> "h").
+fn host(url: &str) -> &str {
+    url.strip_prefix("https://").unwrap_or("").split(['/', '?', '#']).next().unwrap_or("")
+}
+
+/// May a download come from this address? GitHub's, or the internal feed's own host.
+fn allowed_download(url: &str, feed: &str) -> bool {
+    url.starts_with("https://github.com/")
+        || (feed != default_feed() && !host(feed).is_empty() && url.starts_with("https://") && host(url).eq_ignore_ascii_case(host(feed)))
+}
+
+/// Should this release be offered? Newer than the running copy, or exactly the pinned version.
+pub fn wanted(tag: &str, current: &str, pin: Option<&str>) -> bool {
+    match pin.map(str::trim).filter(|p| !p.is_empty()) {
+        Some(p) => {
+            let norm = |v: &str| v.trim().trim_start_matches(['v', 'V']).to_string();
+            norm(tag) == norm(p) && norm(tag) != norm(current)
+        }
+        None => is_newer(tag, current),
+    }
+}
+
+/// Ask GitHub (or the internal feed) for the latest published release. Ok(None): this copy is current.
 fn latest() -> Result<Option<Release>, String> {
-    let url = format!("https://api.github.com/repos/{REPO}/releases/latest");
+    let url = feed_url();
     let body = match http::get_bytes(&url, "application/vnd.github+json", MAX_JSON) {
         Err(e) if e.contains("HTTP 404") => return Ok(None), // nothing published yet
         r => r?,
     };
-    let v: serde_json::Value = serde_json::from_slice(&body).map_err(|_| "GitHub sent an unexpected answer".to_string())?;
+    let v: serde_json::Value = serde_json::from_slice(&body).map_err(|_| "The update server sent an unexpected answer".to_string())?;
     let tag = v["tag_name"].as_str().unwrap_or_default();
     if tag.is_empty() || v["draft"].as_bool() == Some(true) || v["prerelease"].as_bool() == Some(true) {
         return Ok(None);
     }
-    if !is_newer(tag, CURRENT) {
+    if !wanted(tag, CURRENT, crate::policy::get_string("PinVersion").as_deref()) {
         return Ok(None);
     }
+    let self_update = is_installed() || !managed_location();
     let assets = v["assets"].as_array().cloned().unwrap_or_default();
     let pick =
         |want: &dyn Fn(&str) -> bool| assets.iter().find(|a| a["name"].as_str().is_some_and(|n| want(&n.to_ascii_lowercase()))).cloned();
-    let chosen =
-        if is_installed() { pick(&|n| n.starts_with("quickfind-setup") && n.ends_with(".exe")) } else { pick(&|n| n == "quickfind.exe") };
+    let chosen = if !self_update {
+        None
+    } else if is_installed() {
+        pick(&|n| n.starts_with("quickfind-setup") && n.ends_with(".exe"))
+    } else {
+        pick(&|n| n == "quickfind.exe")
+    };
     let mut sums: Option<String> = None;
     let asset = chosen.and_then(|a| {
         let name = a["name"].as_str()?.to_string();
         let url = a["browser_download_url"].as_str()?.to_string();
-        if !url.starts_with("https://github.com/") {
+        if !allowed_download(&url, &feed_url()) {
             return None;
         }
         let sha256 = match a["digest"].as_str().and_then(|d| d.strip_prefix("sha256:")) {
@@ -420,9 +483,23 @@ fn run_setup(setup: &Path) -> Result<(), String> {
     }
 }
 
+/// Is the program in Program Files without our setup next to it (an MSI or another
+/// deployment tool put it there)? Then IT installs updates, and the copy never replaces itself.
+pub fn managed_location() -> bool {
+    let Ok(exe) = std::env::current_exe() else { return false };
+    let exe = exe.to_string_lossy().to_ascii_lowercase();
+    ["ProgramFiles", "ProgramW6432", "ProgramFiles(x86)"]
+        .iter()
+        .filter_map(|v| std::env::var(v).ok())
+        .any(|p| !p.is_empty() && exe.starts_with(&p.to_ascii_lowercase()))
+}
+
 /// Windows lets a running .exe be renamed: move it aside, put the new one in its place, start it.
 #[cfg(windows)]
 fn swap_exe(new: &Path) -> Result<(), String> {
+    if managed_location() {
+        return Err("QuickFind was installed for everyone on this PC, so updates come from your organization's deployment tool.".into());
+    }
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let old = old_exe(&exe);
     let staged = exe.with_extension("exe.new");
@@ -621,6 +698,27 @@ mod http {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pinned_and_newer_versions() {
+        assert!(wanted("v0.4.0", "0.3.0", None));
+        assert!(!wanted("v0.3.0", "0.3.0", None));
+        assert!(wanted("v0.3.1", "0.4.0", Some("0.3.1")), "a pin may move a copy back");
+        assert!(!wanted("v0.5.0", "0.4.0", Some("0.4.0")), "nothing else is offered while pinned");
+        assert!(wanted("v0.5.0", "0.4.0", Some(" ")), "an empty pin is no pin");
+    }
+
+    #[test]
+    fn download_hosts() {
+        let gh = default_feed();
+        assert!(allowed_download("https://github.com/o/r/releases/download/v1/QuickFind.exe", &gh));
+        assert!(!allowed_download("https://evil.example/QuickFind.exe", &gh));
+        let feed = "https://updates.corp.example/quickfind/latest.json";
+        assert_eq!(host(feed), "updates.corp.example");
+        assert!(allowed_download("https://updates.corp.example/files/QuickFind.exe", feed));
+        assert!(!allowed_download("https://other.corp.example/QuickFind.exe", feed));
+        assert!(!allowed_download("http://updates.corp.example/QuickFind.exe", feed));
+    }
 
     #[test]
     fn versions() {

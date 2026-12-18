@@ -26,7 +26,7 @@ service, no listening port, and no shared machine-wide data.
 | T1 | Disk to program | A damaged or crafted `index.bin` crashes the program or causes out-of-bounds reads | Versioned format, SHA-256 trailer, count and bounds checks against file size, folder-id checks; a bad file is moved to `index.bad` and rebuilt | Done (0.3) |
 | T2 | Disk to program | Crafted `settings.txt`, `history.txt`, `bookmarks.txt` | Line-based parsing with defaults for anything unknown; no code or paths are executed from them | Existing |
 | T3 | File contents to program | Huge or hostile files during `content:` search or preview | Content search reads at most 2 MB and skips binary files; preview reads one small block of text (60 lines) and images up to 30 MB; Rust memory safety; panics are caught per search | Done (0.3) |
-| T4 | Network to program | Tampered update, or a fake release | HTTPS through WinHTTP with the system certificate store; only `https://github.com/` download URLs accepted; size and SHA-256 must match the digest GitHub publishes (or `SHA256SUMS.txt`) or the file is discarded; releases are Authenticode-signed and CI refuses unsigned releases | Done; signature check before install planned (E3) |
+| T4 | Network to program | Tampered update, or a fake release | HTTPS through WinHTTP with the system certificate store; only `https://github.com/` (or the policy feed's own host) download URLs accepted; size and SHA-256 must match the digest GitHub publishes (or `SHA256SUMS.txt`) or the file is discarded; releases are Authenticode-signed and CI refuses unsigned releases the Authenticode signature is checked with WinVerifyTrust before running and must match the running copy's publisher | Done |
 | T5 | Other processes | Another program posts the "show yourself" message to the tray window | The message only restores the window; it carries no data | Accepted |
 | T6 | Other processes | A second copy started with crafted command-line options | Options only prefill a search, filter or sort; none run programs or change files | Existing |
 | T7 | User to OS | "Run as administrator" or "Open as administrator" used by mistake | Windows UAC prompt is always shown; QuickFind never stores elevated credentials | Existing |
@@ -44,6 +44,4 @@ service, no listening port, and no shared machine-wide data.
 
 ## Hardening still planned
 
-- Verify the Authenticode signature of a downloaded update before running it (E3).
-- Group Policy to turn off history, content search and updates (E1, policies already read in 0.3).
 - A machine-wide indexing service that returns only results the asking user may open (E7).

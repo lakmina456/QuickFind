@@ -38,7 +38,21 @@ On macOS and Linux the same names are read from `/etc/quickfind/policy.json`, fo
 | `TelemetryEndpoint` | Address that receives opt-in telemetry and crash reports |
 | `DisableCustomActions` | 1 hides user-defined actions |
 
-`UpdateFeedUrl` and `PinVersion` take effect with the managed-update work; `DisableTelemetry`,
+### Updates on managed PCs
+
+- `DisableUpdates` stops every check, download and install, including **Check now**.
+- `UpdateFeedUrl` points QuickFind at an internal https address that answers like GitHub's
+  latest-release API (`tag_name`, `body`, `html_url`, `published_at`, and `assets` with `name`,
+  `browser_download_url`, `size` and `digest`). Downloads are accepted only from GitHub or from that
+  feed's own host.
+- `PinVersion` offers only that version (it can also move a copy back to it).
+- Before an update runs, Windows checks its Authenticode signature. It must be valid and come from
+  the same publisher as the running copy (release builds carry the publisher's name, from the
+  `QUICKFIND_PUBLISHER` repository variable).
+- A copy in Program Files that our own setup did not install (for example from an MSI) never replaces
+  itself; it shows the release page only, and your deployment tool installs the update.
+
+`DisableTelemetry`,
 `TelemetryEndpoint` and `DisableCustomActions` are reserved for features planned for 1.0 and have no effect yet.
 
 Switches are `REG_DWORD` 1 or 0; text values are `REG_SZ`. `ExcludeFolders` and `DrivesOff`
