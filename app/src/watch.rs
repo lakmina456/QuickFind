@@ -81,9 +81,10 @@ fn build_lookup(idx: &Index) -> HashMap<Box<str>, u32> {
 }
 
 fn split(path: &str) -> Option<(&str, &str)> {
-    let p = path.trim_end_matches('\\');
-    let i = p.rfind('\\')?;
-    Some((&p[..i], &p[i + 1..]))
+    let p = crate::platform::trim_sep(path);
+    let i = p.rfind(crate::platform::SEP)?;
+    let parent = if i == 0 { &p[..1] } else { &p[..i] };
+    Some((parent, &p[i + 1..]))
 }
 
 fn apply(idx: &mut Index, lookup: &mut HashMap<Box<str>, u32>, batch: HashSet<String>) {

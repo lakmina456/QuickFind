@@ -446,7 +446,7 @@ impl App {
         for f in dropped {
             let Some(p) = f.path else { continue };
             self.query = if p.is_dir() {
-                format!("\"{}\\\"", p.display().to_string().trim_end_matches('\\'))
+                format!("\"{}{}\"", crate::platform::trim_sep(&p.display().to_string()), crate::platform::SEP)
             } else {
                 p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
             };
@@ -462,7 +462,7 @@ impl App {
         }
         let mut out = Vec::new();
         for tok in self.query.split_whitespace() {
-            if tok.starts_with('!') || tok.contains(':') || tok.contains('\\') {
+            if tok.starts_with('!') || tok.contains(':') || tok.contains(crate::platform::is_sep) {
                 continue;
             }
             for part in tok.split(['|', '*', '?', '<', '>', '"']) {

@@ -52,7 +52,8 @@ fn under_root(root: Option<&str>, idx: &Index, e: &Entry) -> bool {
         return idx.fold(e) == r;
     }
     let d = idx.dir_fold(e);
-    d == r || (d.starts_with(r) && d.as_bytes().get(r.len()) == Some(&b'\\'))
+    let sep = crate::platform::SEP as u8;
+    d == r || (d.starts_with(r) && (r.as_bytes().last() == Some(&sep) || d.as_bytes().get(r.len()) == Some(&sep)))
 }
 
 /// Serial of the newest search the window asked for, and of the one being run.

@@ -194,10 +194,10 @@ impl Index {
 pub fn join(dir: &str, name: &str) -> String {
     if dir.is_empty() {
         name.to_string()
-    } else if dir.ends_with('\\') {
+    } else if dir.ends_with(crate::platform::SEP) {
         format!("{dir}{name}")
     } else {
-        format!("{dir}\\{name}")
+        format!("{dir}{}{name}", crate::platform::SEP)
     }
 }
 
@@ -275,8 +275,7 @@ const MIN_ENTRY: u64 = 39;
 pub static DAMAGED_NOTICE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 pub fn cache_path() -> PathBuf {
-    let base = std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(std::env::temp_dir);
-    base.join("QuickFind").join("index.bin")
+    crate::platform::data_dir().join("index.bin")
 }
 
 /// Writes through to `inner` and hashes every byte.
@@ -476,10 +475,24 @@ pub(crate) mod tests {
     use super::*;
 
     /// A two-entry index (C:\Docs and a file in it) for tests elsewhere too.
+    /// A Windows-style test path in this system's form ("C:\\Docs" is "/Docs" elsewhere).
+    pub(crate) fn native(p: &str) -> String {
+        if cfg!(windows) {
+            p.to_string()
+        } else {
+            let rest = p.split_once(':').map(|(_, r)| r).unwrap_or(p).replace('\\', "/");
+            if rest.is_empty() {
+                "/".into()
+            } else {
+                rest
+            }
+        }
+    }
+
     pub(crate) fn sample() -> Index {
         let mut idx = Index::default();
-        idx.set_dir(0, "C:\\".into());
-        idx.set_dir(1, "C:\\Docs".into());
+        idx.set_dir(0, native("C:\\"));
+        idx.set_dir(1, native("C:\\Docs"));
         let docs = Entry::new(&mut idx.names, "Docs", 0, 1, 0, 1, 1, ATTR_DIRECTORY);
         let file = Entry::new(&mut idx.names, "Café report.docx", 1, NONE, 1234, 5, 6, 0x20);
         idx.entries = vec![docs, file];
@@ -500,7 +513,7 @@ pub(crate) mod tests {
         let back = load_from(&p).unwrap();
         assert_eq!(back.entries.len(), 2);
         let f = back.entries.iter().find(|e| !e.is_dir()).unwrap();
-        assert_eq!(back.full_path(f), "C:\\Docs\\Café report.docx");
+        assert_eq!(back.full_path(f), native("C:\\Docs\\Café report.docx"));
         assert_eq!(f.size, 1234);
     }
 

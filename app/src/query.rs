@@ -344,7 +344,7 @@ impl<'a> Parser<'a> {
         }
         for name in ["infolder:", "parent:"] {
             if let Some(arg) = func(name) {
-                let p = fold(arg.trim_end_matches('\\'));
+                let p = fold(crate::platform::trim_sep(arg));
                 return Some(leaf(Term::InFolder(p), &mods));
             }
         }
@@ -383,7 +383,7 @@ impl<'a> Parser<'a> {
         let whole_word = mods.whole_word.unwrap_or(o.whole_word);
         let wildcards = mods.wildcards.unwrap_or(true);
         let path = mods.path.unwrap_or(o.path) || text.contains('\\') || text.contains('/');
-        let text_norm = text.replace('/', "\\");
+        let text_norm: String = text.chars().map(|c| if crate::platform::is_sep(c) { crate::platform::SEP } else { c }).collect();
         let norm = |s: &str| normalize(s, case, diacritics);
         let mode = if regex {
             let pat = if case { text.to_string() } else { format!("(?i){text}") };

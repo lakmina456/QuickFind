@@ -275,7 +275,7 @@ impl TableView<'_> {
     }
 }
 
-/// Shorten a Windows folder path to fit `max_w` by dropping folders from the middle:
+/// Shorten a folder path to fit `max_w` by dropping folders from the middle:
 /// `C:\Users\ana\Projects\Client\2024\Reports` becomes `C:\Users\…\2024\Reports`.
 /// The first part (drive or share) and the last folder always stay; if even that is too wide,
 /// the label's own end truncation takes over.
@@ -283,18 +283,28 @@ pub fn middle_ellipsis(path: &str, max_w: f32, width: impl Fn(&str) -> f32) -> S
     if width(path) <= max_w {
         return path.to_string();
     }
+    let sep = if path.contains('\\') { "\\" } else { "/" };
     let unc = path.starts_with("\\\\");
     let body = if unc { &path[2..] } else { path };
-    let parts: Vec<&str> = body.split('\\').filter(|p| !p.is_empty()).collect();
+    let lead = if unc {
+        "\\\\"
+    } else if body.starts_with('/') {
+        "/"
+    } else {
+        ""
+    };
+    let parts: Vec<&str> = body.split(sep).filter(|p| !p.is_empty()).collect();
     if parts.len() < 3 {
         return path.to_string();
     }
     let head_n = if unc { 2.min(parts.len() - 1) } else { 1 };
     let join = |head: usize, tail: usize| {
-        let mut out = String::from(if unc { "\\\\" } else { "" });
-        out.push_str(&parts[..head].join("\\"));
-        out.push_str("\\…\\");
-        out.push_str(&parts[parts.len() - tail..].join("\\"));
+        let mut out = String::from(lead);
+        out.push_str(&parts[..head].join(sep));
+        out.push_str(sep);
+        out.push('…');
+        out.push_str(sep);
+        out.push_str(&parts[parts.len() - tail..].join(sep));
         out
     };
     // Keep as many trailing folders as fit, then add leading ones back while there is room.
@@ -438,6 +448,12 @@ mod tests {
         let s = middle_ellipsis(p, 26.0, w);
         assert!(s.starts_with(r"C:\") && s.ends_with(r"\Reports") && s.contains('…'), "{s}");
         assert!(w(&s) <= 26.0, "{s}");
+    }
+
+    #[test]
+    fn unix_paths_keep_the_root() {
+        let s = middle_ellipsis("/home/ana/projects/client/2024/reports", 26.0, w);
+        assert!(s.starts_with("/home/") && s.contains("/…/") && s.ends_with("/reports"), "{s}");
     }
 
     #[test]

@@ -120,7 +120,7 @@ impl StartOptions {
             app.settings.accent = a;
             app.theme_dirty = true;
         }
-        app.location = self.location.map(|l| l.to_ascii_lowercase().trim_end_matches('\\').to_string());
+        app.location = self.location.map(|l| l.to_ascii_lowercase().trim_end_matches(crate::platform::is_sep).to_string());
         if self.inspector {
             app.settings.preview = true;
         }

@@ -56,36 +56,12 @@ pub fn active_roots() -> Vec<String> {
 
 fn excluded(list: &[String], dir: &str, name: &str) -> bool {
     let lname = name.to_lowercase();
-    list.iter().any(|x| if x.contains('\\') { crate::index::join(dir, name).to_lowercase() == *x } else { *x == lname })
+    list.iter().any(|x| if x.contains(crate::platform::is_sep) { crate::index::join(dir, name).to_lowercase() == *x } else { *x == lname })
 }
 
-/// Fixed drives such as "C:".
+/// Drives (Windows) or "/" (elsewhere) to index; see `platform::roots`.
 pub fn fixed_drives() -> Vec<String> {
-    #[cfg_attr(not(windows), allow(unused_variables))]
-    let extra = RULES.read().include_extra;
-    #[cfg(windows)]
-    {
-        use windows_sys::Win32::Storage::FileSystem::{GetDriveTypeW, GetLogicalDrives};
-        let mut out = Vec::new();
-        let mask = unsafe { GetLogicalDrives() };
-        for i in 0..26u32 {
-            if mask & (1 << i) == 0 {
-                continue;
-            }
-            let letter = (b'A' + i as u8) as char;
-            let root: Vec<u16> = format!("{letter}:\\").encode_utf16().chain([0]).collect();
-            // DRIVE_REMOVABLE = 2, DRIVE_FIXED = 3, DRIVE_REMOTE = 4
-            let kind = unsafe { GetDriveTypeW(root.as_ptr()) };
-            if kind == 3 || (extra && (kind == 2 || kind == 4)) {
-                out.push(format!("{letter}:"));
-            }
-        }
-        out
-    }
-    #[cfg(not(windows))]
-    {
-        vec!["/".to_string()]
-    }
+    crate::platform::roots(RULES.read().include_extra)
 }
 
 /// Scan `roots` into `target` (which should start empty). Entries appear in the
@@ -212,13 +188,15 @@ pub(crate) fn read_one(path: &str, id: u32, local: &mut Local, shared: &impl Dir
         if rules.junk && is_junk(path, &name, md.is_dir()) {
             continue;
         }
+        #[cfg(not(windows))]
+        let attrs = if name.starts_with('.') { attrs | 0x2 } else { attrs };
         let reparse = attrs & ATTR_REPARSE != 0 || md.file_type().is_symlink();
         let is_dir = md.is_dir() || attrs & ATTR_DIRECTORY != 0;
         let mut self_dir = NONE;
         if is_dir {
             self_dir = shared.new_dir_id();
             let child = crate::index::join(path, &name);
-            if reparse {
+            if reparse || crate::platform::skip_dir(&child) {
                 // Listed, but not followed (avoids loops through junctions).
                 local.dirs.push((self_dir, child));
             } else {

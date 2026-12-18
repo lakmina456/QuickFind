@@ -3,6 +3,8 @@
 Everything is stored per user, under `%LOCALAPPDATA%\QuickFind` (usually
 `C:\Users\<name>\AppData\Local\QuickFind`). If `LOCALAPPDATA` is not set, the user's temp folder is used
 instead. Nothing is written to the program folder, to `HKLM`, or to other users' profiles.
+On macOS the folder is `~/Library/Application Support/QuickFind`, and on Linux `$XDG_DATA_HOME/quickfind`
+(usually `~/.local/share/quickfind`); the file names below are the same.
 
 | File or key | What it holds | Sensitive? | How to remove |
 |---|---|---|---|

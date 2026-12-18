@@ -67,7 +67,7 @@ pub fn parse(args: &[String]) -> Result<Args, String> {
                 }
             }
             "--desc" => a.ascending = false,
-            "--in" => a.root = Some(value()?.trim_end_matches(['\\', '/']).to_lowercase()),
+            "--in" => a.root = Some(crate::platform::trim_sep(&value()?).to_lowercase()),
             "--case" => a.opts.case = true,
             "--word" => a.opts.whole_word = true,
             "--path" => a.opts.path = true,
@@ -235,9 +235,12 @@ mod tests {
         let opts = crate::query::Options::default();
         let hits = crate::search::run(&idx, &order, "report", &opts, SortKey::Name, true, None).unwrap();
         assert_eq!(hits.len(), 1);
-        assert_eq!(idx.full_path(&idx.entries[hits[0] as usize]), "C:\\Docs\\Café report.docx");
-        assert_eq!(crate::search::run(&idx, &order, "report", &opts, SortKey::Name, true, Some("c:\\docs")).unwrap().len(), 1);
-        assert!(crate::search::run(&idx, &order, "report", &opts, SortKey::Name, true, Some("d:")).unwrap().is_empty());
+        let native = crate::index::tests::native;
+        assert_eq!(idx.full_path(&idx.entries[hits[0] as usize]), native("C:\\Docs\\Café report.docx"));
+        let docs = native("c:\\docs");
+        assert_eq!(crate::search::run(&idx, &order, "report", &opts, SortKey::Name, true, Some(&docs)).unwrap().len(), 1);
+        let other = native("d:\\other");
+        assert!(crate::search::run(&idx, &order, "report", &opts, SortKey::Name, true, Some(&other)).unwrap().is_empty());
         assert!(crate::search::run(&idx, &order, "regex:(", &opts, SortKey::Name, true, None).is_err());
     }
 
