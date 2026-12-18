@@ -36,6 +36,7 @@ pub fn on_hotkey(ctx: &egui::Context) {
         let y = t as f32 / ppp + (h - SIZE.y) * 0.3;
         ctx.send_viewport_cmd(egui::ViewportCommand::OuterPosition(pos2(x, y)));
     }
+    crate::telemetry::count(crate::telemetry::Event::Launcher);
     LAUNCH_PENDING.store(true, Ordering::Relaxed);
     LAUNCHER_OPEN.store(true, Ordering::Relaxed);
     ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));

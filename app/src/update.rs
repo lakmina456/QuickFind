@@ -282,7 +282,7 @@ pub fn wanted(tag: &str, current: &str, pin: Option<&str>) -> bool {
 /// Ask GitHub (or the internal feed) for the latest published release. Ok(None): this copy is current.
 fn latest() -> Result<Option<Release>, String> {
     let url = feed_url();
-    let body = match http::get_bytes(&url, "application/vnd.github+json", MAX_JSON) {
+    let body = match crate::net::get_bytes(&url, "application/vnd.github+json", MAX_JSON) {
         Err(e) if e.contains("HTTP 404") => return Ok(None), // nothing published yet
         r => r?,
     };
@@ -318,7 +318,7 @@ fn latest() -> Result<Option<Release>, String> {
                 // Older releases: look the file up in a SHA256SUMS.txt asset.
                 let sums_url = pick(&|n| n == "sha256sums.txt")?["browser_download_url"].as_str()?.to_string();
                 let text = sums.get_or_insert_with(|| {
-                    http::get_bytes(&sums_url, "application/octet-stream", 1 << 20)
+                    crate::net::get_bytes(&sums_url, "application/octet-stream", 1 << 20)
                         .map(|b| String::from_utf8_lossy(&b).into_owned())
                         .unwrap_or_default()
                 });
@@ -385,7 +385,7 @@ fn fetch_asset(asset: &Asset, mut progress: impl FnMut(u64)) -> Result<PathBuf, 
     let mut file = std::fs::File::create(&part).map_err(|e| format!("Cannot write {}: {e}", part.display()))?;
     let mut hasher = Sha256::new();
     let mut got = 0u64;
-    let r = http::get(&asset.url, "application/octet-stream", |chunk| {
+    let r = crate::net::get(&asset.url, "application/octet-stream", |chunk| {
         file.write_all(chunk).map_err(|e| format!("Cannot write the download: {e}"))?;
         hasher.update(chunk);
         got += chunk.len() as u64;
@@ -556,143 +556,6 @@ pub fn wait_for_previous_exit(limit: Duration) {
     }
     #[cfg(not(windows))]
     let _ = limit;
-}
-
-/// Minimal HTTPS GET over WinHTTP (system proxy, system certificates, redirects followed).
-mod http {
-    pub fn get_bytes(url: &str, accept: &str, max: usize) -> Result<Vec<u8>, String> {
-        let mut out = Vec::new();
-        get(url, accept, |chunk| {
-            if out.len() + chunk.len() > max {
-                return Err("The answer was unexpectedly large".into());
-            }
-            out.extend_from_slice(chunk);
-            Ok(())
-        })?;
-        Ok(out)
-    }
-
-    #[cfg(not(windows))]
-    pub fn get(_url: &str, _accept: &str, _sink: impl FnMut(&[u8]) -> Result<(), String>) -> Result<(), String> {
-        Err("Update checks are available on Windows only".into())
-    }
-
-    #[cfg(windows)]
-    pub fn get(url: &str, accept: &str, mut sink: impl FnMut(&[u8]) -> Result<(), String>) -> Result<(), String> {
-        use std::ffi::c_void;
-        use windows_sys::Win32::Foundation::GetLastError;
-        use windows_sys::Win32::Networking::WinHttp::*;
-
-        struct Handle(*mut c_void);
-        impl Drop for Handle {
-            fn drop(&mut self) {
-                if !self.0.is_null() {
-                    unsafe { WinHttpCloseHandle(self.0) };
-                }
-            }
-        }
-        fn wide(s: &str) -> Vec<u16> {
-            s.encode_utf16().chain([0]).collect()
-        }
-        fn last_error() -> String {
-            match unsafe { GetLastError() } {
-                12002 => "The connection timed out".into(),
-                12007 | 12029 => "No internet connection (GitHub could not be reached)".into(),
-                12175 | 12045 | 12169 => "The secure connection to GitHub failed".into(),
-                c => format!("Network error {c}"),
-            }
-        }
-
-        unsafe {
-            let url_w = wide(url);
-            let mut uc: URL_COMPONENTS = std::mem::zeroed();
-            uc.dwStructSize = std::mem::size_of::<URL_COMPONENTS>() as u32;
-            // Non-zero lengths with null pointers: WinHTTP points into `url_w`.
-            uc.dwSchemeLength = u32::MAX;
-            uc.dwHostNameLength = u32::MAX;
-            uc.dwUrlPathLength = u32::MAX;
-            uc.dwExtraInfoLength = u32::MAX;
-            if WinHttpCrackUrl(url_w.as_ptr(), 0, 0, &mut uc) == 0 {
-                return Err("Bad update address".into());
-            }
-            if uc.nScheme != WINHTTP_INTERNET_SCHEME_HTTPS {
-                return Err("Updates are only fetched over HTTPS".into());
-            }
-            let host: Vec<u16> =
-                std::slice::from_raw_parts(uc.lpszHostName, uc.dwHostNameLength as usize).iter().copied().chain([0]).collect();
-            let path_len = (uc.dwUrlPathLength + uc.dwExtraInfoLength) as usize;
-            let path: Vec<u16> = if path_len == 0 {
-                wide("/")
-            } else {
-                std::slice::from_raw_parts(uc.lpszUrlPath, path_len).iter().copied().chain([0]).collect()
-            };
-
-            let agent = wide(&format!("QuickFind-Updater/{}", super::CURRENT));
-            let mut session =
-                Handle(WinHttpOpen(agent.as_ptr(), WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, std::ptr::null(), std::ptr::null(), 0));
-            if session.0.is_null() {
-                session = Handle(WinHttpOpen(agent.as_ptr(), WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, std::ptr::null(), std::ptr::null(), 0));
-            }
-            if session.0.is_null() {
-                return Err(last_error());
-            }
-            WinHttpSetTimeouts(session.0, 15_000, 15_000, 20_000, 30_000);
-            let tls: u32 = WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_2 | WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_3;
-            if WinHttpSetOption(session.0, WINHTTP_OPTION_SECURE_PROTOCOLS, &tls as *const u32 as *const c_void, 4) == 0 {
-                let tls12: u32 = WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_2; // TLS 1.3 unknown to older Windows 10
-                WinHttpSetOption(session.0, WINHTTP_OPTION_SECURE_PROTOCOLS, &tls12 as *const u32 as *const c_void, 4);
-            }
-            let connect = Handle(WinHttpConnect(session.0, host.as_ptr(), uc.nPort, 0));
-            if connect.0.is_null() {
-                return Err(last_error());
-            }
-            let verb = wide("GET");
-            let req = Handle(WinHttpOpenRequest(
-                connect.0,
-                verb.as_ptr(),
-                path.as_ptr(),
-                std::ptr::null(),
-                std::ptr::null(),
-                std::ptr::null(),
-                WINHTTP_FLAG_SECURE,
-            ));
-            if req.0.is_null() {
-                return Err(last_error());
-            }
-            let headers = wide(&format!("Accept: {accept}\r\nX-GitHub-Api-Version: 2022-11-28\r\n"));
-            if WinHttpSendRequest(req.0, headers.as_ptr(), u32::MAX, std::ptr::null(), 0, 0, 0) == 0
-                || WinHttpReceiveResponse(req.0, std::ptr::null_mut()) == 0
-            {
-                return Err(last_error());
-            }
-            let mut code: u32 = 0;
-            let mut len = 4u32;
-            WinHttpQueryHeaders(
-                req.0,
-                WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
-                std::ptr::null(),
-                &mut code as *mut u32 as *mut c_void,
-                &mut len,
-                std::ptr::null_mut(),
-            );
-            match code {
-                200 => {}
-                403 | 429 => return Err("GitHub is limiting requests right now; try again later".into()),
-                c => return Err(format!("GitHub answered HTTP {c}")),
-            }
-            let mut buf = vec![0u8; 64 * 1024];
-            loop {
-                let mut read = 0u32;
-                if WinHttpReadData(req.0, buf.as_mut_ptr() as *mut c_void, buf.len() as u32, &mut read) == 0 {
-                    return Err(last_error());
-                }
-                if read == 0 {
-                    return Ok(());
-                }
-                sink(&buf[..read as usize])?;
-            }
-        }
-    }
 }
 
 #[cfg(test)]

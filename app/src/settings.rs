@@ -46,6 +46,10 @@ pub struct Settings {
     pub follow_system: bool,
     /// Interface zoom (1.0 = 100%), changed with Ctrl+plus / Ctrl+minus / Ctrl+0.
     pub zoom: f32,
+    /// Opt-in: send daily usage counts (only when an address is set up; see telemetry.rs).
+    pub telemetry: bool,
+    /// Opt-in: send crash reports, with paths taken out.
+    pub crash_upload: bool,
 }
 
 impl Default for Settings {
@@ -77,6 +81,8 @@ impl Default for Settings {
             welcomed: false,
             follow_system: false,
             zoom: 1.0,
+            telemetry: false,
+            crash_upload: false,
         }
     }
 }
@@ -149,6 +155,8 @@ impl Settings {
                 "welcomed" => s.welcomed = b,
                 "follow_system" => s.follow_system = b,
                 "zoom" => s.zoom = v.parse::<f32>().ok().filter(|z| z.is_finite()).unwrap_or(1.0).clamp(ZOOM_MIN, ZOOM_MAX),
+                "telemetry" => s.telemetry = b,
+                "crash_upload" => s.crash_upload = b,
                 "drives_off" => s.drives_off = v.split(';').filter(|d| !d.is_empty()).map(String::from).collect(),
                 _ => known -= 1,
             }
@@ -238,6 +246,8 @@ impl Settings {
             ("welcomed", f(self.welcomed).to_string()),
             ("follow_system", f(self.follow_system).to_string()),
             ("zoom", format!("{:.2}", self.zoom)),
+            ("telemetry", f(self.telemetry).to_string()),
+            ("crash_upload", f(self.crash_upload).to_string()),
         ];
         lines.iter().map(|(k, v)| format!("{k}={v}\n")).collect()
     }

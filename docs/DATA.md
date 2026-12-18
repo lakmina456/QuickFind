@@ -29,8 +29,18 @@ On macOS the folder is `~/Library/Application Support/QuickFind`, and on Linux `
   shortly after start and once a day while running, and the download of an update when the user chooses
   it. The request carries a User-Agent with the program name and version, nothing about the user or
   their files. Policy `DisableUpdates` stops it.
-- **Nothing else.** There is no telemetry or crash upload in this version. Crash reports stay in the
-  logs folder until the user sends one themselves.
+- **Usage counts, only if the user turns them on** (Options → Privacy, off by default): once a day
+  while QuickFind runs, a JSON message with the program version, the operating system name and five
+  counters (searches started, launcher opens, files opened, drag-outs, previews). It holds no file
+  names, search text, paths, user or machine name, and no identifier, so two reports cannot be linked.
+  "Show what is sent" on the same page shows the exact message.
+- **Crash reports, only if the user turns them on:** a minute after start, each crash report in the
+  logs folder is sent once with every drive, UNC and home-folder path replaced by `<path>`, then renamed
+  to `crash-….sent.txt`.
+- Both go only to the address set by policy `TelemetryEndpoint` or built into the copy
+  (`QF_TELEMETRY_ENDPOINT` at build time), only over HTTPS. A copy with neither sends nothing and shows
+  the two options greyed out. Policy `DisableTelemetry` turns both off and locks them.
+- **Nothing else.**
 
 ## Uninstall
 

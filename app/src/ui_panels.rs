@@ -64,7 +64,7 @@ impl App {
                 }
                 ui.add_space(10.0);
                 ui.label(
-                    RichText::new("Your index, history and settings stay on this PC. The only network request is the update check, which you can turn off.")
+                    RichText::new("Your index, history and settings stay on this PC. The only network request is the update check, which you can turn off. Usage counts are off unless you turn them on.")
                         .size(12.0)
                         .color(pal.dim),
                 );
@@ -337,6 +337,30 @@ impl App {
                         crate::platform::open(&dir.to_string_lossy());
                     }
                 }
+                ui.add_space(8.0);
+                ui.label(RichText::new("Help improve QuickFind").strong());
+                let can = crate::telemetry::available();
+                ui.add_enabled_ui(can, |ui| {
+                    let a = ui.checkbox(&mut self.settings.telemetry, "Send a daily count of how features are used");
+                    let b = ui.checkbox(&mut self.settings.crash_upload, "Send crash reports");
+                    if a.changed() || b.changed() {
+                        crate::telemetry::set(self.settings.telemetry, self.settings.crash_upload);
+                        f.changed = true;
+                    }
+                });
+                let why = if crate::policy::is_set("DisableTelemetry") {
+                    "Your organisation has turned these off."
+                } else if !can {
+                    "This copy of QuickFind has no address to send to, so nothing is sent."
+                } else {
+                    "Both are off unless you turn them on. Counts hold no file names, searches or paths, \
+                     and crash reports have every path removed."
+                };
+                note(ui, why);
+                egui::CollapsingHeader::new("Show what is sent").show(ui, |ui| {
+                    let mut text = crate::telemetry::usage_json();
+                    ui.add(egui::TextEdit::multiline(&mut text).code_editor().desired_rows(4).interactive(false));
+                });
             }
             6 => {
                 ui.label(RichText::new("Updates").strong());
@@ -412,6 +436,7 @@ impl App {
                 crate::locale::set_date_override(&self.settings.date_format);
                 crate::frecency::set_mode(self.settings.history);
                 crate::update::Updater::set_auto(self.settings.update_check);
+                crate::telemetry::set(self.settings.telemetry, self.settings.crash_upload);
                 self.settings.apply_rules();
                 self.settings.apply_hotkey();
                 "Settings imported. Indexing changes take effect when the index is rebuilt.".to_string()
@@ -659,7 +684,10 @@ const OPTION_PAGES: [(&str, &str); 8] = [
     ("Indexing", "drives usb network removable exclude excluded folders hidden system junk temp recycle rebuild index"),
     ("Columns", "columns path size extension date modified created attributes"),
     ("Shortcuts", "hotkey global keys keyboard shortcuts launcher compact search box ctrl"),
-    ("Privacy", "history searches suggestions opened often frecency data folder profile sends nothing privacy"),
+    (
+        "Privacy",
+        "history searches suggestions opened often frecency data folder profile sends nothing privacy telemetry usage crash reports",
+    ),
     ("Updates", "updates check version release automatically"),
     ("Advanced", "date format time pattern export import copy settings another pc backup"),
 ];

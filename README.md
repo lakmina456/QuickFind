@@ -37,7 +37,7 @@ QuickFind is the opposite:
 | | |
 |---|---|
 | **Instant** | Results update on every keystroke. Searching ~3.2 million entries takes **6 to 42 ms** on the benchmark below. |
-| **Light** | One portable **~20 MB `.exe`**. No installer, no service, no telemetry (only an [update check](#updates) you can turn off). About **290 MB of RAM for 3.2 million files** (see [benchmarks](#-benchmarks)). |
+| **Light** | One portable **~20 MB `.exe`**. No installer, no service, no telemetry unless you turn it on (only an [update check](#updates) you can turn off). About **290 MB of RAM for 3.2 million files** (see [benchmarks](#-benchmarks)). |
 | **Always current** | A file-system watcher keeps the index live. The index is cached on disk, so the next start is ready in about **half a second**. |
 | **Powerful** | AND / OR / NOT, wildcards, regex, size and date filters, duplicate finder, content search and more. |
 | **Pleasant** | Modern UI with light and dark themes, five accent colors, a live inspector and a command palette. |

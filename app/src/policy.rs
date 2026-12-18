@@ -155,6 +155,10 @@ pub fn apply_with(s: &mut crate::settings::Settings, get: &dyn Fn(&str) -> Optio
     if let Some(v) = as_bool(get("IncludeRemovable")) {
         s.include_extra = v;
     }
+    if as_bool(get("DisableTelemetry")) == Some(true) {
+        s.telemetry = false;
+        s.crash_upload = false;
+    }
     if let Some(v) = get("Hotkey") {
         let keys = match v {
             RegValue::Text(t) => t.trim().to_string(),
@@ -182,6 +186,10 @@ pub fn restore_user_values(out: &mut crate::settings::Settings, user: &crate::se
     }
     if set("IncludeRemovable") {
         out.include_extra = user.include_extra;
+    }
+    if set("DisableTelemetry") {
+        out.telemetry = user.telemetry;
+        out.crash_upload = user.crash_upload;
     }
     if set("Hotkey") {
         out.hotkey = user.hotkey;

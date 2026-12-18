@@ -34,6 +34,7 @@ service, no listening port, and no shared machine-wide data.
 | T9 | Elevated runs | When QuickFind runs as administrator, the index may include names from folders the normal user cannot open, and that index is then saved in the user's profile | Documented; machine-wide service with per-user filtering planned (E7) | Open |
 | T10 | Supply chain | A vulnerable, yanked or wrongly licensed crate | `cargo deny` in CI and before each release; SBOM attached to each release | Done (0.3) |
 | T11 | Logs | Paths in logs or crash reports passed on by users | Logs stay local; no automatic upload; DATA.md lists what they contain | Done (0.3) |
+| T12 | Telemetry | Usage counts or crash reports reveal what a user has on disk | Off by default; HTTPS only, to a policy or build-time address; counts carry no names, text or identifier; paths removed from crash reports before sending; `DisableTelemetry` policy | Done |
 
 ## Out of scope
 

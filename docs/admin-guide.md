@@ -52,8 +52,14 @@ On macOS and Linux the same names are read from `/etc/quickfind/policy.json`, fo
 - A copy in Program Files that our own setup did not install (for example from an MSI) never replaces
   itself; it shows the release page only, and your deployment tool installs the update.
 
-`DisableTelemetry`,
-`TelemetryEndpoint` and `DisableCustomActions` are reserved for features planned for 1.0 and have no effect yet.
+`DisableCustomActions` is reserved for a feature planned for 1.0 and has no effect yet.
+
+### Usage counts and crash reports
+
+Both are off by default and each user chooses in Options → Privacy. They can only be turned on when
+there is somewhere to send them: set `TelemetryEndpoint` to an `https://` address that accepts a JSON
+`POST` (any 2xx answer counts as received). Set `DisableTelemetry` to 1 to turn both off for everyone;
+the options then show as locked. [DATA.md](DATA.md) lists exactly what each message holds.
 
 Switches are `REG_DWORD` 1 or 0; text values are `REG_SZ`. `ExcludeFolders` and `DrivesOff`
 are added to the user's own lists; the user can add more but cannot remove these.

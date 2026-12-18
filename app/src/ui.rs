@@ -191,6 +191,8 @@ impl App {
         start_indexing(index.clone(), progress.clone(), cc.egui_ctx.clone(), screenshot.is_some());
         if screenshot.is_none() {
             settings.apply_hotkey();
+            crate::telemetry::set(settings.telemetry, settings.crash_upload);
+            crate::telemetry::start();
             let c = cc.egui_ctx.clone();
             crate::tray::start(move |ev| {
                 match ev {
@@ -526,6 +528,10 @@ impl App {
         let wait = if ready { Duration::from_millis(300) } else { Duration::from_millis(1000) };
         if changed_query || (changed_gen && self.last_sent.elapsed() >= wait) {
             if changed_query {
+                let was_empty = self.last_req.as_ref().is_none_or(|l| l.text.trim().is_empty());
+                if was_empty && !req.text.trim().is_empty() {
+                    crate::telemetry::count(crate::telemetry::Event::Search);
+                }
                 self.selected.clear();
                 self.anchor = None;
                 self.cursor = None;
@@ -678,6 +684,7 @@ impl App {
                     self.selected.insert(id);
                 }
                 let paths = self.selected_paths();
+                crate::telemetry::count(crate::telemetry::Event::DragOut);
                 if let Err(e) = crate::actions::drag_out(&paths) {
                     self.message = Some((e, Instant::now()));
                 }
@@ -929,6 +936,9 @@ impl App {
                 _ => return,
             };
             self.shell_host = crate::shell_preview::Host::open(parent, &path, &ext);
+            if self.shell_host.is_some() {
+                crate::telemetry::count(crate::telemetry::Event::Preview);
+            }
             if self.shell_host.is_none() {
                 self.preview = self.preview.take().map(|mut p| {
                     p.body = Body::Note("No preview for this file".into());
@@ -953,6 +963,7 @@ impl App {
 
 /// Open a file and remember it, so files opened often rank higher.
 pub(crate) fn open(path: &str) {
+    crate::telemetry::count(crate::telemetry::Event::Open);
     crate::frecency::record(path);
     crate::platform::open(path);
 }
