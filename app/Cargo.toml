@@ -19,6 +19,10 @@ rfd = "0.15"
 serde_json = "1"
 sha2 = "0.10"
 
+# Linux needs a windowing backend; Windows and macOS get theirs automatically.
+[target.'cfg(target_os = "linux")'.dependencies]
+eframe = { version = "0.31", default-features = false, features = ["x11", "wayland"] }
+
 [target.'cfg(target_os = "macos")'.dependencies]
 winit = "0.30"
 
@@ -28,7 +32,10 @@ windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Network
 # WinRT's built-in PDF renderer (Windows.Data.Pdf) for the inspector's PDF preview.
 windows = { version = "0.58", features = ["Data_Pdf", "Foundation", "Storage", "Storage_Streams", "Win32_System_Com"] }
 
-[target.'cfg(windows)'.build-dependencies]
+# The build script embeds the icon only when the target is Windows, but it is
+# compiled for the build host, so the crate is needed on every host (this lets
+# Linux and macOS hosts cross-compile the Windows exe).
+[build-dependencies]
 win-resource-builder = "0.2"
 
 [profile.release]
