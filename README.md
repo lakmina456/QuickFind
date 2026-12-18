@@ -100,7 +100,7 @@ QuickFind is the opposite:
 **Native Windows integration**
 - **System tray** with a global hotkey: `Ctrl+Alt+Space` opens a compact search box from anywhere
 - **Drag results** straight into Explorer, Outlook, Teams or any app that takes files
-- Works with Narrator, NVDA and other screen readers, with a visible keyboard focus ring
+- Every control is named for screen readers (Narrator, NVDA), with a visible keyboard focus ring
 - Can keep running in the background when you close the window
 - Real file-type icons from the shell
 - Per-drive switches, exclude folders, and skip hidden, system or junk files (Temp, caches, `node_modules`, `.git`)
