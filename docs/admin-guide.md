@@ -75,6 +75,14 @@ reg add "HKLM\Software\Policies\QuickFind" /v DisableUpdates /t REG_DWORD /d 1 /
 reg add "HKLM\Software\Policies\QuickFind" /v ExcludeFolders /t REG_SZ /d "C:\Restricted;node_modules" /f
 ```
 
+## Copying a known-good setup
+
+Set QuickFind up on one PC, then use **Tools → Options → Advanced → Export settings…**. The file is
+plain text (`key=value` lines) and holds every option except what belongs to that PC alone (a skipped
+update and whether the welcome page was seen). On another PC, **Import settings…** reads it back;
+anything your policy sets still wins over the imported value. To roll the file out without a click,
+copy it to `%LOCALAPPDATA%\QuickFind\settings.txt` before the first start.
+
 ## Installing on many PCs
 
 Each release can carry four packages:

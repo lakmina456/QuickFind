@@ -102,185 +102,323 @@ impl App {
         }
         let pal = theme::get(ctx);
         let mut open = true;
-        let mut changed = false;
-        let mut rules_changed = false;
-        let mut rebuild_now = false;
-        let mut check_now = false;
-        egui::Window::new("Options").open(&mut open).collapsible(false).resizable(false).default_width(440.0).show(ctx, |ui| {
-            ui.horizontal(|ui| {
-                for (i, name) in ["General", "Indexing", "Columns"].iter().enumerate() {
-                    ui.selectable_value(&mut self.opt_tab, i as u8, *name);
-                }
-            });
-            ui.separator();
-            if crate::policy::any_set() {
+        let mut f = OptFlags::default();
+        egui::Window::new("Options")
+            .open(&mut open)
+            .collapsible(false)
+            .resizable(false)
+            .fixed_size([760.0, 560.0])
+            .anchor(Align2::CENTER_CENTER, [0.0, 0.0])
+            .show(ctx, |ui| {
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new("Some settings are managed by your organization.").size(12.5).color(pal.dim));
-                    if ui.small_button("Reload").on_hover_text("Read the policy again").clicked() {
-                        crate::policy::reload();
-                        self.settings = crate::settings::Settings::load();
-                        self.settings.apply_rules();
-                        self.settings.apply_hotkey();
+                    ui.add(
+                        egui::TextEdit::singleline(&mut self.opt_find)
+                            .hint_text("Search settings")
+                            .desired_width(240.0)
+                            .id(egui::Id::new("options-find")),
+                    );
+                    if !self.opt_find.is_empty() && ui.small_button("Clear").clicked() {
+                        self.opt_find.clear();
                     }
                 });
-                ui.add_space(4.0);
-            }
-            match self.opt_tab {
-                0 => {
-                    ui.label(RichText::new("Appearance").strong());
-                    ui.horizontal(|ui| {
-                        let mut mode = if self.settings.follow_system { 2 } else { self.settings.dark as u8 };
-                        let before = mode;
-                        ui.radio_value(&mut mode, 0, "Light");
-                        ui.radio_value(&mut mode, 1, "Dark");
-                        ui.radio_value(&mut mode, 2, "Same as Windows");
-                        if mode != before {
-                            self.settings.follow_system = mode == 2;
-                            if mode < 2 {
-                                self.settings.dark = mode == 1;
-                            } else if let Some(t) = ui.ctx().system_theme() {
-                                self.settings.dark = t == egui::Theme::Dark;
-                            }
-                            changed = true;
-                        }
-                    });
-                    ui.horizontal(|ui| {
-                        ui.label(format!("Zoom {:.0}%", ui.ctx().zoom_factor() * 100.0));
-                        if ui.small_button("\u{2212}").on_hover_text("Ctrl+minus").clicked() {
-                            egui::gui_zoom::zoom_out(ui.ctx());
-                        }
-                        if ui.small_button("+").on_hover_text("Ctrl+plus").clicked() {
-                            egui::gui_zoom::zoom_in(ui.ctx());
-                        }
-                        if ui.small_button("100%").on_hover_text("Ctrl+0").clicked() {
-                            ui.ctx().set_zoom_factor(1.0);
-                        }
-                    });
-                    ui.horizontal(|ui| {
-                        changed |= ui.radio_value(&mut self.settings.compact, false, "Comfortable rows").changed();
-                        changed |= ui.radio_value(&mut self.settings.compact, true, "Compact rows").changed();
-                    });
-                    changed |= ui.checkbox(&mut self.settings.preview, "Show preview pane").changed();
-                    changed |= ui.checkbox(&mut self.status_bar, "Show status bar").changed();
-                    changed |=
-                        ui.checkbox(&mut self.settings.background, "Closing the window minimizes it (the hotkey brings it back)").changed();
-                    ui.add_space(8.0);
-                    ui.label(RichText::new("Global hotkey").strong());
-                    changed |= self.hotkey_options(ui, pal);
-                    ui.add_space(8.0);
-                    ui.label(RichText::new("Search history").strong());
-                    changed |= self.history_options(ui, pal);
-                    ui.add_space(8.0);
-                    ui.label(RichText::new("Updates").strong());
-                    let updates_off = crate::policy::is_set("DisableUpdates");
-                    ui.horizontal(|ui| {
-                        let r = ui.add_enabled_ui(!updates_off, |ui| {
-                            if ui.checkbox(&mut self.settings.update_check, "Check for updates automatically").changed() {
-                                crate::update::Updater::set_auto(self.settings.update_check);
-                                changed = true;
-                            }
-                            if ui.button("Check now").clicked() {
-                                check_now = true;
+                if crate::policy::any_set() {
+                    egui::Frame::new().fill(pal.accent_soft).corner_radius(6).inner_margin(egui::Margin::symmetric(10, 6)).show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        ui.horizontal(|ui| {
+                            ui.label(RichText::new("\u{E72E}").font(theme::icons(12.0)).color(pal.accent_ink));
+                            ui.label(RichText::new("Some settings are managed by your organization.").size(12.5).color(pal.accent_ink));
+                            if ui.small_button("Reload").on_hover_text("Read the policy again").clicked() {
+                                crate::policy::reload();
+                                self.settings = crate::settings::Settings::load();
+                                self.settings.apply_rules();
+                                self.settings.apply_hotkey();
                             }
                         });
-                        if updates_off {
-                            r.response.on_disabled_hover_text(crate::policy::note("DisableUpdates"));
+                    });
+                }
+                ui.separator();
+                let find = self.opt_find.trim().to_lowercase();
+                ui.horizontal_top(|ui| {
+                    if find.is_empty() {
+                        ui.vertical(|ui| {
+                            ui.set_width(150.0);
+                            for (i, (name, _)) in OPTION_PAGES.iter().enumerate() {
+                                ui.add_sized([150.0, 28.0], egui::SelectableLabel::new(self.opt_tab == i as u8, *name))
+                                    .clicked()
+                                    .then(|| self.opt_tab = i as u8);
+                            }
+                        });
+                        ui.separator();
+                    }
+                    egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+                        if find.is_empty() {
+                            self.options_page(ui, self.opt_tab as usize, pal, &mut f);
+                            return;
+                        }
+                        let hits: Vec<usize> = OPTION_PAGES
+                            .iter()
+                            .enumerate()
+                            .filter(|(_, (name, words))| name.to_lowercase().contains(&find) || words.contains(&find))
+                            .map(|(i, _)| i)
+                            .collect();
+                        if hits.is_empty() {
+                            ui.label(RichText::new("No setting matches that.").color(pal.dim));
+                        }
+                        for i in hits {
+                            ui.label(RichText::new(OPTION_PAGES[i].0).size(16.0).strong());
+                            ui.add_space(4.0);
+                            self.options_page(ui, i, pal, &mut f);
+                            ui.add_space(10.0);
+                            ui.separator();
                         }
                     });
-                    ui.label(
-                        RichText::new(format!(
-                            "Version {}. Only the latest release number is requested from GitHub; nothing about you or your files is sent.",
-                            crate::update::CURRENT
-                        ))
-                        .size(12.0)
-                        .color(pal.dim),
-                    );
-                    ui.add_space(8.0);
-                    ui.label(RichText::new("Search defaults").strong());
-                    let o = &mut self.opts;
-                    changed |= ui.checkbox(&mut o.case, "Match case").changed();
-                    changed |= ui.checkbox(&mut o.whole_word, "Match whole words").changed();
-                    changed |= ui.checkbox(&mut o.path, "Match path").changed();
-                    changed |= ui.checkbox(&mut o.diacritics, "Match accents").changed();
-                    changed |= ui.checkbox(&mut o.regex, "Enable regex").changed();
-                }
-                1 => {
-                    ui.label(RichText::new("Drives to index").strong());
-                    let extra_locked = crate::policy::is_set("IncludeRemovable");
-                    let r = ui.add_enabled(
-                        !extra_locked,
-                        egui::Checkbox::new(&mut self.settings.include_extra, "Include USB and network drives"),
-                    );
-                    if r.changed() {
-                        rules_changed = true;
-                    }
-                    if extra_locked {
-                        r.on_disabled_hover_text(crate::policy::note("IncludeRemovable"));
-                    }
-                    let forced_off = crate::policy::drives_off();
-                    for d in scan::fixed_drives() {
-                        if forced_off.iter().any(|x| x.eq_ignore_ascii_case(&d)) {
-                            ui.add_enabled(false, egui::Checkbox::new(&mut false, &d))
-                                .on_disabled_hover_text(crate::policy::note("DrivesOff"));
-                            continue;
-                        }
-                        let mut on = !self.settings.drives_off.iter().any(|x| x.eq_ignore_ascii_case(&d));
-                        if ui.checkbox(&mut on, &d).changed() {
-                            self.settings.drives_off.retain(|x| !x.eq_ignore_ascii_case(&d));
-                            if !on {
-                                self.settings.drives_off.push(d.clone());
-                            }
-                            rules_changed = true;
-                        }
-                    }
-                    ui.add_space(8.0);
-                    ui.label(RichText::new("Excluded folders").strong());
-                    ui.label(RichText::new("One per line: a folder name such as node_modules, or a full path.").size(12.0).color(pal.dim));
-                    let forced = crate::policy::exclude_folders();
-                    if !forced.is_empty() {
-                        ui.label(
-                            RichText::new(format!("Always left out by your organization: {}", forced.join(", "))).size(12.0).color(pal.dim),
-                        )
-                        .on_hover_text(crate::policy::note("ExcludeFolders"));
-                    }
-                    rules_changed |= ui
-                        .add(egui::TextEdit::multiline(&mut self.settings.exclude).desired_rows(5).desired_width(f32::INFINITY))
-                        .changed();
-                    rules_changed |= ui.checkbox(&mut self.settings.hide_hidden, "Leave out hidden files and folders").changed();
-                    rules_changed |= ui.checkbox(&mut self.settings.hide_system, "Leave out system files and folders").changed();
-                    ui.add_space(8.0);
-                    if ui.button("Apply and rebuild index").clicked() {
-                        rebuild_now = true;
-                    }
-                    ui.label(RichText::new("Changes here take effect when the index is rebuilt.").size(12.0).color(pal.dim));
-                }
-                _ => {
-                    let c = &mut self.columns;
-                    ui.label(RichText::new("Show columns").strong());
-                    changed |= ui.checkbox(&mut c.path, "Path").changed();
-                    changed |= ui.checkbox(&mut c.size, "Size").changed();
-                    changed |= ui.checkbox(&mut c.extension, "Extension").changed();
-                    changed |= ui.checkbox(&mut c.modified, "Date Modified").changed();
-                    changed |= ui.checkbox(&mut c.created, "Date Created").changed();
-                    changed |= ui.checkbox(&mut c.attributes, "Attributes").changed();
-                }
-            }
-        });
+                });
+            });
         self.show_options = open;
-        if check_now {
+        if f.check_now {
             self.check_for_updates();
         }
-        if changed || rules_changed {
+        if f.changed || f.rules_changed {
             theme::apply(ctx, self.settings.dark, &self.settings.accent);
+            crate::locale::set_date_override(&self.settings.date_format);
             self.settings.apply_rules();
             self.save_settings();
         }
-        if rebuild_now {
+        if f.rebuild_now {
             self.settings.apply_rules();
             self.save_settings();
             rebuild(self.index.clone(), self.progress.clone(), ctx.clone());
             self.message = Some(("Rebuilding the index...".into(), Instant::now()));
         }
+    }
+
+    /// One page of Options.
+    fn options_page(&mut self, ui: &mut egui::Ui, page: usize, pal: theme::Pal, f: &mut OptFlags) {
+        let note = |ui: &mut egui::Ui, text: &str| {
+            ui.label(RichText::new(text).size(12.0).color(pal.dim));
+        };
+        match page {
+            0 => {
+                ui.label(RichText::new("Appearance").strong());
+                ui.horizontal(|ui| {
+                    let mut mode = if self.settings.follow_system { 2 } else { self.settings.dark as u8 };
+                    let before = mode;
+                    ui.radio_value(&mut mode, 0, "Light");
+                    ui.radio_value(&mut mode, 1, "Dark");
+                    ui.radio_value(&mut mode, 2, "Same as Windows");
+                    if mode != before {
+                        self.settings.follow_system = mode == 2;
+                        if mode < 2 {
+                            self.settings.dark = mode == 1;
+                        } else if let Some(t) = ui.ctx().system_theme() {
+                            self.settings.dark = t == egui::Theme::Dark;
+                        }
+                        f.changed = true;
+                    }
+                });
+                ui.horizontal(|ui| {
+                    ui.label(format!("Zoom {:.0}%", ui.ctx().zoom_factor() * 100.0));
+                    if ui.small_button("\u{2212}").on_hover_text("Ctrl+minus").clicked() {
+                        egui::gui_zoom::zoom_out(ui.ctx());
+                    }
+                    if ui.small_button("+").on_hover_text("Ctrl+plus").clicked() {
+                        egui::gui_zoom::zoom_in(ui.ctx());
+                    }
+                    if ui.small_button("100%").on_hover_text("Ctrl+0").clicked() {
+                        ui.ctx().set_zoom_factor(1.0);
+                    }
+                });
+                ui.horizontal(|ui| {
+                    f.changed |= ui.radio_value(&mut self.settings.compact, false, "Comfortable rows").changed();
+                    f.changed |= ui.radio_value(&mut self.settings.compact, true, "Compact rows").changed();
+                });
+                f.changed |= ui.checkbox(&mut self.settings.preview, "Show preview pane").changed();
+                f.changed |= ui.checkbox(&mut self.status_bar, "Show status bar").changed();
+                ui.add_space(8.0);
+                ui.label(RichText::new("Window").strong());
+                f.changed |=
+                    ui.checkbox(&mut self.settings.background, "Closing the window minimizes it (the hotkey brings it back)").changed();
+            }
+            1 => {
+                ui.label(RichText::new("Search defaults").strong());
+                let o = &mut self.opts;
+                f.changed |= ui.checkbox(&mut o.case, "Match case").changed();
+                f.changed |= ui.checkbox(&mut o.whole_word, "Match whole words").changed();
+                f.changed |= ui.checkbox(&mut o.path, "Match path").changed();
+                f.changed |= ui.checkbox(&mut o.diacritics, "Match accents").changed();
+                f.changed |= ui.checkbox(&mut o.regex, "Enable regex").changed();
+                ui.add_space(8.0);
+                ui.label(RichText::new("While typing").strong());
+                f.changed |= ui.checkbox(&mut self.settings.suggest, "Suggest earlier searches (Tab accepts)").changed();
+                f.changed |= ui.checkbox(&mut self.settings.content_search, "Also search inside files (slower)").changed();
+            }
+            2 => {
+                ui.label(RichText::new("Drives to index").strong());
+                let extra_locked = crate::policy::is_set("IncludeRemovable");
+                let r =
+                    ui.add_enabled(!extra_locked, egui::Checkbox::new(&mut self.settings.include_extra, "Include USB and network drives"));
+                if r.changed() {
+                    f.rules_changed = true;
+                }
+                if extra_locked {
+                    r.on_disabled_hover_text(crate::policy::note("IncludeRemovable"));
+                }
+                let forced_off = crate::policy::drives_off();
+                for d in scan::fixed_drives() {
+                    if forced_off.iter().any(|x| x.eq_ignore_ascii_case(&d)) {
+                        ui.add_enabled(false, egui::Checkbox::new(&mut false, &d)).on_disabled_hover_text(crate::policy::note("DrivesOff"));
+                        continue;
+                    }
+                    let mut on = !self.settings.drives_off.iter().any(|x| x.eq_ignore_ascii_case(&d));
+                    if ui.checkbox(&mut on, &d).changed() {
+                        self.settings.drives_off.retain(|x| !x.eq_ignore_ascii_case(&d));
+                        if !on {
+                            self.settings.drives_off.push(d.clone());
+                        }
+                        f.rules_changed = true;
+                    }
+                }
+                ui.add_space(8.0);
+                ui.label(RichText::new("Excluded folders").strong());
+                note(ui, "One per line: a folder name such as node_modules, or a full path.");
+                let forced = crate::policy::exclude_folders();
+                if !forced.is_empty() {
+                    ui.label(
+                        RichText::new(format!("Always left out by your organization: {}", forced.join(", "))).size(12.0).color(pal.dim),
+                    )
+                    .on_hover_text(crate::policy::note("ExcludeFolders"));
+                }
+                f.rules_changed |=
+                    ui.add(egui::TextEdit::multiline(&mut self.settings.exclude).desired_rows(5).desired_width(f32::INFINITY)).changed();
+                f.rules_changed |= ui.checkbox(&mut self.settings.hide_hidden, "Leave out hidden files and folders").changed();
+                f.rules_changed |= ui.checkbox(&mut self.settings.hide_system, "Leave out system files and folders").changed();
+                f.rules_changed |= ui.checkbox(&mut self.settings.junk, "Leave out system junk (Temp, Recycle Bin, ~$ files)").changed();
+                ui.add_space(8.0);
+                if ui.button("Apply and rebuild index").clicked() {
+                    f.rebuild_now = true;
+                }
+                note(ui, "Changes here take effect when the index is rebuilt.");
+            }
+            3 => {
+                let c = &mut self.columns;
+                ui.label(RichText::new("Show columns").strong());
+                f.changed |= ui.checkbox(&mut c.path, "Path").changed();
+                f.changed |= ui.checkbox(&mut c.size, "Size").changed();
+                f.changed |= ui.checkbox(&mut c.extension, "Extension").changed();
+                f.changed |= ui.checkbox(&mut c.modified, "Date Modified").changed();
+                f.changed |= ui.checkbox(&mut c.created, "Date Created").changed();
+                f.changed |= ui.checkbox(&mut c.attributes, "Attributes").changed();
+            }
+            4 => {
+                ui.label(RichText::new("Global hotkey").strong());
+                f.changed |= self.hotkey_options(ui, pal);
+                ui.add_space(8.0);
+                ui.label(RichText::new("Keys in the window").strong());
+                egui::Grid::new("shortcut-list").num_columns(2).spacing([16.0, 4.0]).striped(true).show(ui, |ui| {
+                    for (keys, what) in SHORTCUTS {
+                        ui.label(RichText::new(*keys).monospace());
+                        ui.label(*what);
+                        ui.end_row();
+                    }
+                });
+            }
+            5 => {
+                ui.label(RichText::new("Search history").strong());
+                f.changed |= self.history_options(ui, pal);
+                ui.add_space(8.0);
+                ui.label(RichText::new("What stays on this PC").strong());
+                note(
+                    ui,
+                    "The index, your settings, saved searches and history are kept in your profile on this PC. \
+                     QuickFind sends nothing about your files anywhere.",
+                );
+                if ui.button("Open the data folder").clicked() {
+                    if let Some(dir) = crate::index::cache_path().parent() {
+                        crate::platform::open(&dir.to_string_lossy());
+                    }
+                }
+            }
+            6 => {
+                ui.label(RichText::new("Updates").strong());
+                let updates_off = crate::policy::is_set("DisableUpdates");
+                ui.horizontal(|ui| {
+                    let r = ui.add_enabled_ui(!updates_off, |ui| {
+                        if ui.checkbox(&mut self.settings.update_check, "Check for updates automatically").changed() {
+                            crate::update::Updater::set_auto(self.settings.update_check);
+                            f.changed = true;
+                        }
+                        if ui.button("Check now").clicked() {
+                            f.check_now = true;
+                        }
+                    });
+                    if updates_off {
+                        r.response.on_disabled_hover_text(crate::policy::note("DisableUpdates"));
+                    }
+                });
+                note(
+                    ui,
+                    &format!(
+                        "Version {}. Only the latest release number is requested; nothing about you or your files is sent.",
+                        crate::update::CURRENT
+                    ),
+                );
+            }
+            _ => {
+                ui.label(RichText::new("Date format").strong());
+                note(ui, "A pattern such as %Y-%m-%d %H:%M. Leave it empty to follow the Windows regional format.");
+                f.changed |= ui.add(egui::TextEdit::singleline(&mut self.settings.date_format).desired_width(220.0)).changed();
+                ui.add_space(8.0);
+                ui.label(RichText::new("Copy settings to another PC").strong());
+                note(ui, "Exports everything on these pages to a text file that QuickFind on another PC can import.");
+                ui.horizontal(|ui| {
+                    if ui.button("Export settings\u{2026}").clicked() {
+                        self.export_settings();
+                    }
+                    if ui.button("Import settings\u{2026}").clicked() {
+                        self.import_settings(ui.ctx());
+                    }
+                });
+            }
+        }
+    }
+
+    fn export_settings(&mut self) {
+        let Some(path) =
+            rfd::FileDialog::new().set_file_name("QuickFind settings.txt").add_filter("QuickFind settings", &["txt"]).save_file()
+        else {
+            return;
+        };
+        self.save_settings();
+        let text = crate::settings::Settings::load_user().export_text();
+        let note = match std::fs::write(&path, text) {
+            Ok(()) => "Settings exported".to_string(),
+            Err(e) => format!("Could not export settings: {e}"),
+        };
+        self.message = Some((note, Instant::now()));
+    }
+
+    fn import_settings(&mut self, ctx: &egui::Context) {
+        let Some(path) = rfd::FileDialog::new().add_filter("QuickFind settings", &["txt"]).pick_file() else { return };
+        let read = std::fs::read_to_string(&path).map_err(|e| e.to_string());
+        let note = match read.and_then(|t| crate::settings::Settings::import_text(&t, &self.settings)) {
+            Ok(user) => {
+                user.save();
+                self.settings = crate::settings::Settings::load();
+                self.opts = self.settings.opts;
+                self.columns = self.settings.columns;
+                self.status_bar = self.settings.status_bar;
+                theme::apply(ctx, self.settings.dark, &self.settings.accent);
+                ctx.set_zoom_factor(self.settings.zoom);
+                crate::locale::set_date_override(&self.settings.date_format);
+                crate::frecency::set_mode(self.settings.history);
+                crate::update::Updater::set_auto(self.settings.update_check);
+                self.settings.apply_rules();
+                self.settings.apply_hotkey();
+                "Settings imported. Indexing changes take effect when the index is rebuilt.".to_string()
+            }
+            Err(e) => format!("Could not import settings: {e}"),
+        };
+        self.message = Some((note, Instant::now()));
     }
 
     /// The hotkey row in Options: on/off, a "press keys" box, Apply, and whether it works.
@@ -505,3 +643,42 @@ impl App {
         }
     }
 }
+
+#[derive(Default)]
+struct OptFlags {
+    changed: bool,
+    rules_changed: bool,
+    rebuild_now: bool,
+    check_now: bool,
+}
+
+/// The pages of Options, with the words the settings search matches on each.
+const OPTION_PAGES: [(&str, &str); 8] = [
+    ("General", "appearance theme dark light zoom rows compact comfortable preview pane status bar window close minimize tray background"),
+    ("Search", "match case whole words path accents diacritics regex defaults suggest suggestions typing content inside files"),
+    ("Indexing", "drives usb network removable exclude excluded folders hidden system junk temp recycle rebuild index"),
+    ("Columns", "columns path size extension date modified created attributes"),
+    ("Shortcuts", "hotkey global keys keyboard shortcuts launcher compact search box ctrl"),
+    ("Privacy", "history searches suggestions opened often frecency data folder profile sends nothing privacy"),
+    ("Updates", "updates check version release automatically"),
+    ("Advanced", "date format time pattern export import copy settings another pc backup"),
+];
+
+/// Keys in the main window, for the Shortcuts page.
+const SHORTCUTS: &[(&str, &str)] = &[
+    ("Ctrl+F", "Go to the search box"),
+    ("Enter", "Open the selected file"),
+    ("Ctrl+Enter", "Show in folder"),
+    ("Ctrl+Shift+Enter", "Run as administrator"),
+    ("Ctrl+C", "Copy the full path"),
+    ("Ctrl+Shift+C", "Copy the name"),
+    ("Ctrl+Alt+C", "Copy the folder"),
+    ("Ctrl+I / B / U", "Match case / whole words / path"),
+    ("Ctrl+M / R", "Match accents / regex"),
+    ("Ctrl+T / Ctrl+W", "New tab / close tab"),
+    ("Ctrl+D", "Save this search"),
+    ("Ctrl+1 to Ctrl+9", "Open a saved search"),
+    ("Ctrl+K", "Command palette"),
+    ("Ctrl+Z", "Undo the last rename or move"),
+    ("Ctrl+plus / minus / 0", "Zoom in / out / reset"),
+];

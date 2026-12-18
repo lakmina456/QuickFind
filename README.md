@@ -159,7 +159,7 @@ A few seconds after it starts (and once a day while it keeps running), QuickFind
 
 - The download is checked against the SHA-256 checksum GitHub publishes for the file, and is discarded if it doesn't match.
 - An **installed** copy runs the new setup silently and starts again. A **portable** copy replaces its own `.exe` and restarts; settings and the index are kept either way.
-- The request carries no information about you or your files. Turn it off under **Tools → Options → General → Check for updates automatically**, or check by hand from **Help → Check for updates**.
+- The request carries no information about you or your files. Turn it off under **Tools → Options → Updates → Check for updates automatically**, or check by hand from **Help → Check for updates**.
 
 **Command line**
 

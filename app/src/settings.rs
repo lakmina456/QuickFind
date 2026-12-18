@@ -98,13 +98,22 @@ impl Settings {
 
     /// The user's own settings from settings.txt, without policy.
     pub fn load_user() -> Settings {
-        let mut s = Settings::default();
-        let Ok(text) = std::fs::read_to_string(file()) else { return s };
+        match std::fs::read_to_string(file()) {
+            Ok(text) => Settings::parse(&text).0,
+            Err(_) => Settings::default(),
+        }
+    }
+
+    /// Settings from the text of settings.txt, and how many known settings it held.
+    fn parse(text: &str) -> (Settings, usize) {
         // Settings saved by a version before the welcome page: this person is not new.
-        s.welcomed = !text.contains("welcomed=");
+        let mut s = Settings { welcomed: !text.contains("welcomed="), ..Settings::default() };
+        let mut known = 0;
         for line in text.lines() {
             let Some((k, v)) = line.split_once('=') else { continue };
+            let (k, v) = (k.trim(), v.trim_end_matches('\r'));
             let b = v == "1";
+            known += 1;
             match k {
                 "dark" => s.dark = b,
                 "preview" => s.preview = b,
@@ -141,10 +150,33 @@ impl Settings {
                 "follow_system" => s.follow_system = b,
                 "zoom" => s.zoom = v.parse::<f32>().ok().filter(|z| z.is_finite()).unwrap_or(1.0).clamp(ZOOM_MIN, ZOOM_MAX),
                 "drives_off" => s.drives_off = v.split(';').filter(|d| !d.is_empty()).map(String::from).collect(),
-                _ => {}
+                _ => known -= 1,
             }
         }
-        s
+        (s, known)
+    }
+
+    /// The settings as a file to copy to another PC. What belongs to this PC alone (a release
+    /// skipped here, the welcome page having been seen) is left out.
+    pub fn export_text(&self) -> String {
+        let body: String = self
+            .to_text()
+            .lines()
+            .filter(|l| !l.starts_with("skip_version=") && !l.starts_with("welcomed="))
+            .map(|l| format!("{l}\n"))
+            .collect();
+        format!("# QuickFind {} settings\n{body}", env!("CARGO_PKG_VERSION"))
+    }
+
+    /// Settings read from an exported file, keeping this PC's own values for what export leaves out.
+    pub fn import_text(text: &str, current: &Settings) -> Result<Settings, String> {
+        let (mut s, known) = Settings::parse(text);
+        if known == 0 {
+            return Err("This is not a QuickFind settings file.".into());
+        }
+        s.welcomed = true;
+        s.skip_version = current.skip_version.clone();
+        Ok(s)
     }
 
     /// Save, keeping the user's own value for anything policy controls.
@@ -159,6 +191,14 @@ impl Settings {
     }
 
     fn write(&self) {
+        let text = self.to_text();
+        if let Some(p) = file().parent() {
+            let _ = std::fs::create_dir_all(p);
+        }
+        let _ = std::fs::write(file(), text);
+    }
+
+    fn to_text(&self) -> String {
         let f = |b: bool| if b { "1" } else { "0" };
         let c = &self.columns;
         let o = &self.opts;
@@ -199,11 +239,7 @@ impl Settings {
             ("follow_system", f(self.follow_system).to_string()),
             ("zoom", format!("{:.2}", self.zoom)),
         ];
-        let text: String = lines.iter().map(|(k, v)| format!("{k}={v}\n")).collect();
-        if let Some(p) = file().parent() {
-            let _ = std::fs::create_dir_all(p);
-        }
-        let _ = std::fs::write(file(), text);
+        lines.iter().map(|(k, v)| format!("{k}={v}\n")).collect()
     }
 
     /// Hand the indexing rules to the scanner.
@@ -243,5 +279,32 @@ impl Settings {
         };
         crate::tray::set_hotkey(spec);
         crate::tray::HOTKEY_LAUNCHER.store(self.launcher, std::sync::atomic::Ordering::Relaxed);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn export_then_import_keeps_settings_but_not_this_pcs_own() {
+        let mut a =
+            Settings { dark: true, exclude: "node_modules\nC:\\Temp".into(), hotkey_keys: "Ctrl+Shift+F".into(), ..Settings::default() };
+        a.skip_version = "9.9.9".into();
+        a.opts.regex = true;
+        let text = a.export_text();
+        assert!(!text.contains("skip_version") && !text.contains("welcomed"));
+        let here = Settings { skip_version: "1.0.0".into(), ..Settings::default() };
+        let b = Settings::import_text(&text.replace('\n', "\r\n"), &here).unwrap();
+        assert!(b.dark && b.opts.regex && b.welcomed);
+        assert_eq!(b.exclude, "node_modules\nC:\\Temp");
+        assert_eq!(b.hotkey_keys, "Ctrl+Shift+F");
+        assert_eq!(b.skip_version, "1.0.0");
+    }
+
+    #[test]
+    fn import_refuses_other_files() {
+        assert!(Settings::import_text("hello\nworld", &Settings::default()).is_err());
+        assert!(Settings::import_text("name=Ann\nage=3", &Settings::default()).is_err());
     }
 }
