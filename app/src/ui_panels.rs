@@ -14,6 +14,86 @@ impl App {
         self.rename_window(ctx);
         self.delete_window(ctx);
         self.batch_window(ctx);
+        self.welcome_window(ctx);
+    }
+
+    /// First start (and Help > Welcome): what QuickFind does, a few searches to try, where data stays.
+    fn welcome_window(&mut self, ctx: &egui::Context) {
+        if !self.ext.welcome {
+            return;
+        }
+        let pal = theme::get(ctx);
+        let mut close = ctx.input(|i| i.key_pressed(egui::Key::Escape));
+        let mut options = false;
+        let mut try_query: Option<&str> = None;
+        let indexed = crate::search::INDEXED.load(std::sync::atomic::Ordering::Relaxed);
+        egui::Window::new("Welcome to QuickFind")
+            .collapsible(false)
+            .resizable(false)
+            .anchor(Align2::CENTER_CENTER, [0.0, 0.0])
+            .default_width(460.0)
+            .show(ctx, |ui| {
+                ui.set_max_width(460.0);
+                ui.label(RichText::new("Find any file or folder by name as you type.").size(16.0).strong());
+                ui.add_space(4.0);
+                let status = if indexed == 0 {
+                    "QuickFind is reading your drives now. You can search straight away; results fill in as it goes.".to_string()
+                } else {
+                    format!("{} files and folders are ready to search.", crate::platform::thousands(indexed))
+                };
+                ui.label(RichText::new(status).color(pal.dim));
+                ui.add_space(10.0);
+                ui.label(RichText::new("Try one of these").strong());
+                ui.horizontal_wrapped(|ui| {
+                    for &(q, tip) in crate::help::EXAMPLES {
+                        if ui.button(RichText::new(q).font(theme::mono(12.5))).on_hover_text(tip).clicked() {
+                            try_query = Some(q);
+                        }
+                    }
+                });
+                ui.add_space(10.0);
+                ui.label(RichText::new("Handy keys").strong());
+                let hotkey = if self.settings.hotkey { self.settings.hotkey_keys.as_str() } else { "off (turn it on in Options)" };
+                for line in [
+                    format!("{hotkey}  brings QuickFind up from anywhere"),
+                    "Enter opens, Ctrl+Enter shows it in its folder, Ctrl+C copies the path".to_string(),
+                    "Ctrl+D saves the search; Ctrl+1 to Ctrl+9 open saved searches".to_string(),
+                    "F1 lists every search word and key".to_string(),
+                ] {
+                    ui.label(RichText::new(line).size(12.5));
+                }
+                ui.add_space(10.0);
+                ui.label(
+                    RichText::new("Your index, history and settings stay on this PC. The only network request is the update check, which you can turn off.")
+                        .size(12.0)
+                        .color(pal.dim),
+                );
+                ui.add_space(10.0);
+                ui.horizontal(|ui| {
+                    if ui.add(egui::Button::new(RichText::new("Start searching").strong()).fill(pal.accent_soft)).clicked() {
+                        close = true;
+                    }
+                    if ui.button("Options\u{2026}").clicked() {
+                        options = true;
+                    }
+                });
+            });
+        if let Some(q) = try_query {
+            self.query = q.to_string();
+            close = true;
+        }
+        if options {
+            self.show_options = true;
+            close = true;
+        }
+        if close {
+            self.ext.welcome = false;
+            self.focus_search = true;
+            if !self.settings.welcomed {
+                self.settings.welcomed = true;
+                self.save_settings();
+            }
+        }
     }
 
     fn options_window(&mut self, ctx: &egui::Context) {

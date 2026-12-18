@@ -121,6 +121,8 @@ pub struct Extras {
     pub table_gen: u64,
     /// Whether the pointer was on the search box's suggestion list last frame (keeps it open for a click).
     pub suggest_hover: bool,
+    /// The welcome page is showing.
+    pub welcome: bool,
 }
 
 /// One search tab: everything that makes up a search.
@@ -154,6 +156,9 @@ impl App {
         if crate::applog::take_crash_notice().is_some() {
             app.message =
                 Some(("QuickFind closed unexpectedly last time. A crash report is in Help > Open logs folder.".into(), Instant::now()));
+        }
+        if !app.settings.welcomed && app.screenshot.is_none() {
+            app.ext.welcome = true;
         }
         app.refresh_drives();
         start.apply(&mut app);
@@ -698,6 +703,9 @@ impl App {
             )
         });
         let enter = enter && !admin_open && !show_folder;
+        if ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::F1)) {
+            self.show_help = !self.show_help;
+        }
         // Ctrl+Z undoes the last rename or move, unless the search box is being edited (it has its own undo).
         if !typing && crate::undo::label().is_some() && ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, Key::Z)) {
             self.undo_last();

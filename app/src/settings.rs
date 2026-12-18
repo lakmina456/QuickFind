@@ -38,6 +38,8 @@ pub struct Settings {
     pub history: crate::history::Mode,
     /// Show earlier searches under the search box while typing.
     pub suggest: bool,
+    /// The welcome page has been seen (false only on a first start).
+    pub welcomed: bool,
 }
 
 impl Default for Settings {
@@ -65,6 +67,7 @@ impl Default for Settings {
             date_format: String::new(),
             history: crate::history::Mode::Keep,
             suggest: true,
+            welcomed: false,
         }
     }
 }
@@ -77,6 +80,8 @@ impl Settings {
     pub fn load() -> Settings {
         let mut s = Settings::default();
         let Ok(text) = std::fs::read_to_string(file()) else { return s };
+        // Settings saved by a version before the welcome page: this person is not new.
+        s.welcomed = !text.contains("welcomed=");
         for line in text.lines() {
             let Some((k, v)) = line.split_once('=') else { continue };
             let b = v == "1";
@@ -111,6 +116,7 @@ impl Settings {
                 "date_format" => s.date_format = v.to_string(),
                 "history" => s.history = crate::history::Mode::from_setting(v),
                 "suggest" => s.suggest = b,
+                "welcomed" => s.welcomed = b,
                 "drives_off" => s.drives_off = v.split(';').filter(|d| !d.is_empty()).map(String::from).collect(),
                 _ => {}
             }
@@ -154,6 +160,7 @@ impl Settings {
             ("date_format", self.date_format.clone()),
             ("history", self.history.as_setting().to_string()),
             ("suggest", f(self.suggest).to_string()),
+            ("welcomed", f(self.welcomed).to_string()),
         ];
         let text: String = lines.iter().map(|(k, v)| format!("{k}={v}\n")).collect();
         if let Some(p) = file().parent() {

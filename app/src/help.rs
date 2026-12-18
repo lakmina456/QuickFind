@@ -50,3 +50,22 @@ Keys
   Ctrl+1 to Ctrl+9 open saved searches (pinned first)
   Ctrl+Z undoes the last rename or move (when the list has focus)
   Double-click the Name or Location header to fit the columns.";
+
+/// Searches offered on the welcome page, with what each finds.
+pub const EXAMPLES: &[(&str, &str)] = &[
+    ("*.pdf", "every PDF"),
+    ("report dm:thisweek", "names with \"report\" changed this week"),
+    ("size:>500mb", "files over 500 MB"),
+    ("pic: holiday", "pictures with \"holiday\" in the name"),
+    ("\\downloads\\ ext:zip", "zip files in any Downloads folder"),
+];
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn examples_are_valid_searches() {
+        for (q, _) in super::EXAMPLES {
+            assert!(crate::query::compile(q, &crate::query::Options::default()).is_ok(), "{q}");
+        }
+    }
+}

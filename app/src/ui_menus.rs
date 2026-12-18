@@ -224,8 +224,12 @@ impl App {
                 }
             });
             ui.menu_button("Help", |ui| {
-                if ui.button("Search syntax").clicked() {
+                if ui.add(egui::Button::new("Search syntax").shortcut_text("F1")).clicked() {
                     self.show_help = true;
+                    ui.close_menu();
+                }
+                if ui.button("Welcome page").clicked() {
+                    self.ext.welcome = true;
                     ui.close_menu();
                 }
                 if ui.button("Open logs folder").on_hover_text("Logs and crash reports, for your support team").clicked() {
