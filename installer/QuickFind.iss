@@ -50,6 +50,7 @@ SignedUninstaller=yes
 [Tasks]
 Name: "desktopicon"; Description: "Create a &desktop shortcut"; GroupDescription: "Shortcuts:"; Flags: unchecked
 Name: "startup"; Description: "Start QuickFind when Windows starts"; GroupDescription: "Options:"; Flags: unchecked
+Name: "explorermenu"; Description: "Add ""Search in QuickFind"" to the folder menu in File Explorer"; GroupDescription: "Options:"
 
 [Files]
 Source: "..\app\target\release\QuickFind.exe"; DestDir: "{app}"; Flags: ignoreversion
@@ -62,6 +63,16 @@ Name: "{autodesktop}\QuickFind"; Filename: "{app}\QuickFind.exe"; IconFilename: 
 
 [Registry]
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "QuickFind"; ValueData: """{app}\QuickFind.exe"""; Flags: uninsdeletevalue; Tasks: startup
+; "Search in QuickFind" on a folder, and on the empty space inside one (Show more options on Windows 11).
+Root: HKCU; Subkey: "Software\Classes\Directory\shell\QuickFind"; ValueType: string; ValueName: ""; ValueData: "Search in QuickFind"; Flags: uninsdeletekey; Tasks: explorermenu
+Root: HKCU; Subkey: "Software\Classes\Directory\shell\QuickFind"; ValueType: string; ValueName: "Icon"; ValueData: """{app}\QuickFind.exe"""; Tasks: explorermenu
+Root: HKCU; Subkey: "Software\Classes\Directory\shell\QuickFind\command"; ValueType: string; ValueName: ""; ValueData: """{app}\QuickFind.exe"" -location ""%V"""; Tasks: explorermenu
+Root: HKCU; Subkey: "Software\Classes\Directory\Background\shell\QuickFind"; ValueType: string; ValueName: ""; ValueData: "Search in QuickFind"; Flags: uninsdeletekey; Tasks: explorermenu
+Root: HKCU; Subkey: "Software\Classes\Directory\Background\shell\QuickFind"; ValueType: string; ValueName: "Icon"; ValueData: """{app}\QuickFind.exe"""; Tasks: explorermenu
+Root: HKCU; Subkey: "Software\Classes\Directory\Background\shell\QuickFind\command"; ValueType: string; ValueName: ""; ValueData: """{app}\QuickFind.exe"" -location ""%V"""; Tasks: explorermenu
+Root: HKCU; Subkey: "Software\Classes\Drive\shell\QuickFind"; ValueType: string; ValueName: ""; ValueData: "Search in QuickFind"; Flags: uninsdeletekey; Tasks: explorermenu
+Root: HKCU; Subkey: "Software\Classes\Drive\shell\QuickFind"; ValueType: string; ValueName: "Icon"; ValueData: """{app}\QuickFind.exe"""; Tasks: explorermenu
+Root: HKCU; Subkey: "Software\Classes\Drive\shell\QuickFind\command"; ValueType: string; ValueName: ""; ValueData: """{app}\QuickFind.exe"" -location ""%V"""; Tasks: explorermenu
 
 [Run]
 Filename: "{app}\QuickFind.exe"; Description: "Launch QuickFind"; Flags: nowait postinstall skipifsilent

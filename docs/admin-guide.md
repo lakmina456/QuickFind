@@ -106,7 +106,7 @@ The MSI and MSIX are built only when the release workflow has the repository var
 ### MSI properties
 
 ```
-msiexec /i QuickFind-0.3.0-x64.msi /qn AUTOSTART=1 UPDATES=0 HOTKEY="Ctrl+Alt+F"
+msiexec /i QuickFind-0.3.0-x64.msi /qn AUTOSTART=1 UPDATES=0 HOTKEY="Ctrl+Alt+F" EXPLORERMENU=0
 ```
 
 | Property | Default | Effect |
@@ -114,6 +114,7 @@ msiexec /i QuickFind-0.3.0-x64.msi /qn AUTOSTART=1 UPDATES=0 HOTKEY="Ctrl+Alt+F"
 | `AUTOSTART` | `0` | `1` starts QuickFind for every user at sign-in (HKLM Run key). |
 | `UPDATES` | `1` | `0` writes the `DisableUpdates` policy, so the app never checks for updates. |
 | `HOTKEY` | empty | Writes the `Hotkey` policy with these keys, for example `Ctrl+Alt+F`. |
+| `EXPLORERMENU` | `1` | `0` leaves out "Search in QuickFind" on folders and drives in File Explorer. On Windows 11 it sits under Show more options. |
 
 A copy installed by the MSI never replaces itself: it lives in Program Files, so updates come
 from your deployment tool. Uninstall with `msiexec /x QuickFind-0.3.0-x64.msi /qn` or from

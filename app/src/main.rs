@@ -90,7 +90,8 @@ fn main() -> eframe::Result<()> {
         // single-instance check below would hand over to it and quit.
         update::wait_for_previous_exit(std::time::Duration::from_secs(20));
     }
-    if screenshot.is_none() && tray::already_running() {
+    let start = ui::StartOptions::from_args(&args);
+    if screenshot.is_none() && tray::already_running(start.location.as_deref()) {
         return Ok(()); // the running copy was asked to show itself
     }
     let mut viewport = egui::ViewportBuilder::default()
@@ -119,6 +120,5 @@ fn main() -> eframe::Result<()> {
             b.with_activate_ignoring_other_apps(false);
         }));
     }
-    let start = ui::StartOptions::from_args(&args);
     eframe::run_native(ui::APP_NAME, options, Box::new(move |cc| Ok(Box::new(ui::App::new(cc, screenshot, start)))))
 }

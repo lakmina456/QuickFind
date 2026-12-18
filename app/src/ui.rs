@@ -1030,6 +1030,11 @@ impl eframe::App for App {
         if crate::tray::take_exit() {
             self.quitting = true;
         }
+        if let Some(folder) = crate::tray::take_handoff() {
+            // "Search in QuickFind" on a folder in Explorer, while this copy was already running.
+            self.location = Some(folder.to_ascii_lowercase().trim_end_matches(crate::platform::is_sep).to_string());
+            self.focus_search = true;
+        }
         if ctx.input(|i| i.viewport().close_requested()) && self.settings.background && !self.quitting && self.screenshot.is_none() {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
             ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(true));

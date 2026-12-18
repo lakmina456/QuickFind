@@ -182,6 +182,7 @@ QuickFind.exe -regex -search "^IMG_\d{4}\.jpg$"
 | `-case`, `-ww`, `-matchpath`, `-diacritics`, `-regex` | Turn search options on (`-no...` turns them off) |
 | `-dark` / `-light`, `-accent <name>` | Theme and accent |
 | `-inspector`, `-palette`, `-selectfirst` | Open the inspector or palette, select the first result |
+| `-location <folder>` | Search only inside this drive or folder; a running copy switches to it. The installer's "Search in QuickFind" folder menu in File Explorer uses this |
 
 ---
 

@@ -80,12 +80,26 @@ unsafe fn apply_hotkey(hwnd: windows_sys::Win32::Foundation::HWND) {
 }
 
 /// True when another copy of the program is already running (it is asked to show itself).
-pub fn already_running() -> bool {
+/// Tag on the WM_COPYDATA message that hands a folder to the running copy.
+#[cfg(windows)]
+const HANDOFF_TAG: usize = 0x5146_0001;
+static HANDOFF: Mutex<Option<String>> = Mutex::new(None);
+
+/// A folder another copy handed over (from "Search in QuickFind" in Explorer), taken once.
+pub fn take_handoff() -> Option<String> {
+    HANDOFF.lock().ok()?.take()
+}
+
+/// True when another copy is running; it is asked to show itself, searching in `location` if given.
+pub fn already_running(location: Option<&str>) -> bool {
     #[cfg(windows)]
     unsafe {
         use windows_sys::Win32::Foundation::GetLastError;
+        use windows_sys::Win32::System::DataExchange::COPYDATASTRUCT;
         use windows_sys::Win32::System::Threading::CreateMutexW;
-        use windows_sys::Win32::UI::WindowsAndMessaging::{FindWindowExW, PostMessageW, HWND_MESSAGE};
+        use windows_sys::Win32::UI::WindowsAndMessaging::{
+            FindWindowExW, PostMessageW, SendMessageTimeoutW, HWND_MESSAGE, SMTO_ABORTIFHUNG, WM_COPYDATA,
+        };
         let name: Vec<u16> = "QuickFind.SingleInstance".encode_utf16().chain([0]).collect();
         let _h = CreateMutexW(std::ptr::null(), 0, name.as_ptr());
         if GetLastError() != 183 {
@@ -94,12 +108,25 @@ pub fn already_running() -> bool {
         let class: Vec<u16> = "QuickFindTray".encode_utf16().chain([0]).collect();
         let w = FindWindowExW(HWND_MESSAGE, std::ptr::null_mut(), class.as_ptr(), std::ptr::null());
         if !w.is_null() {
-            PostMessageW(w, 0x8000 + 2, 0, 0);
+            match location {
+                Some(loc) => {
+                    let text: Vec<u16> = loc.encode_utf16().collect();
+                    let cds = COPYDATASTRUCT { dwData: HANDOFF_TAG, cbData: (text.len() * 2) as u32, lpData: text.as_ptr() as *mut _ };
+                    let mut result = 0;
+                    SendMessageTimeoutW(w, WM_COPYDATA, 0, &cds as *const _ as isize, SMTO_ABORTIFHUNG, 3000, &mut result);
+                }
+                None => {
+                    PostMessageW(w, 0x8000 + 2, 0, 0);
+                }
+            }
         }
         true
     }
     #[cfg(not(windows))]
-    false
+    {
+        let _ = location;
+        false
+    }
 }
 
 /// True once (after "Exit" was chosen in the tray menu).
@@ -153,6 +180,18 @@ unsafe extern "system" fn wndproc(
         WM_HOTKEY => fire(Event::Hotkey),
         WM_REHOTKEY => apply_hotkey(hwnd),
         m if m == 0x8000 + 2 => fire(Event::Show),
+        WM_COPYDATA => {
+            let cds = &*(lp as *const windows_sys::Win32::System::DataExchange::COPYDATASTRUCT);
+            if cds.dwData != HANDOFF_TAG || cds.lpData.is_null() || cds.cbData > 64 * 1024 {
+                return 0;
+            }
+            let units = std::slice::from_raw_parts(cds.lpData as *const u16, cds.cbData as usize / 2);
+            if let Ok(mut h) = HANDOFF.lock() {
+                *h = Some(String::from_utf16_lossy(units));
+            }
+            fire(Event::Show);
+            return 1;
+        }
         WM_TRAY => match (lp & 0xFFFF) as u32 {
             WM_LBUTTONUP => fire(Event::Show),
             WM_RBUTTONUP => {

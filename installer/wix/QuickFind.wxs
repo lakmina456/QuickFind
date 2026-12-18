@@ -11,7 +11,7 @@
   MSI replaces the old one.
 
   Silent install switches (documented in docs/admin-guide.md):
-    msiexec /i QuickFind-0.3.0-x64.msi /qn AUTOSTART=1 UPDATES=0 HOTKEY="Ctrl+Alt+F"
+    msiexec /i QuickFind-0.3.0-x64.msi /qn AUTOSTART=1 UPDATES=0 HOTKEY="Ctrl+Alt+F" EXPLORERMENU=0
 -->
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
   <Package Name="QuickFind"
@@ -62,12 +62,27 @@
       <RegistryValue Root="HKLM" Key="Software\Policies\QuickFind" Name="Hotkey" Type="string" Value="[HOTKEY]" KeyPath="yes" />
     </Component>
 
+    <!-- "Search in QuickFind" on folders, folder backgrounds and drives in File Explorer. -->
+    <Property Id="EXPLORERMENU" Value="1" />
+    <Component Id="ExplorerMenu" Directory="INSTALLFOLDER" Condition="EXPLORERMENU = 1">
+      <RegistryValue Root="HKLM" Key="Software\Classes\Directory\shell\QuickFind" Value="Search in QuickFind" Type="string" KeyPath="yes" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\Directory\shell\QuickFind" Name="Icon" Value="&quot;[INSTALLFOLDER]QuickFind.exe&quot;" Type="string" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\Directory\shell\QuickFind\command" Value="&quot;[INSTALLFOLDER]QuickFind.exe&quot; -location &quot;%V&quot;" Type="string" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\Directory\Background\shell\QuickFind" Value="Search in QuickFind" Type="string" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\Directory\Background\shell\QuickFind" Name="Icon" Value="&quot;[INSTALLFOLDER]QuickFind.exe&quot;" Type="string" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\Directory\Background\shell\QuickFind\command" Value="&quot;[INSTALLFOLDER]QuickFind.exe&quot; -location &quot;%V&quot;" Type="string" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\Drive\shell\QuickFind" Value="Search in QuickFind" Type="string" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\Drive\shell\QuickFind" Name="Icon" Value="&quot;[INSTALLFOLDER]QuickFind.exe&quot;" Type="string" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\Drive\shell\QuickFind\command" Value="&quot;[INSTALLFOLDER]QuickFind.exe&quot; -location &quot;%V&quot;" Type="string" />
+    </Component>
+
     <Feature Id="Main" Title="QuickFind">
       <ComponentRef Id="MainExe" />
       <ComponentRef Id="StartMenuShortcut" />
       <ComponentRef Id="AutoStart" />
       <ComponentRef Id="NoUpdates" />
       <ComponentRef Id="HotkeyPolicy" />
+      <ComponentRef Id="ExplorerMenu" />
     </Feature>
   </Package>
 </Wix>
