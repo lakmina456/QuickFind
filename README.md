@@ -85,7 +85,7 @@ QuickFind is the opposite:
 - Match case, whole word, full path, diacritics and **regular expressions**, each one toggle away
 - Functions such as `ext:`, `size:`, `dm:` (date modified), `dc:`, `infolder:`, `len:`, `attrib:`, `empty:` and `dupe:`
 - Optional **file-content search**
-- Size chips (`> 10 MB`, `> 100 MB`, `> 1 GB`) and date chips (`Today`, `This week`, `This month`)
+- Size (`> 10 MB`, `> 100 MB`, `> 1 GB`) and Modified (`Today`, `This week`, `This month`) dropdowns beside the type pills; active filters show as chips in the search box, and a click on one takes it off
 - Type pills: Folders, Documents, Pictures, Audio, Video, Archives, Apps
 
 **Productivity**

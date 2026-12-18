@@ -4,7 +4,7 @@ use super::App;
 use crate::platform::thousands;
 use crate::theme::{self, Pal};
 use crate::widgets;
-use eframe::egui::{self, pos2, vec2, Align, Align2, Color32, CornerRadius, Layout, Margin, Rect, RichText, Sense, Stroke, StrokeKind};
+use eframe::egui::{self, pos2, vec2, Align, Align2, Color32, Layout, Margin, Rect, RichText, Sense, Stroke, StrokeKind};
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
@@ -211,7 +211,7 @@ impl App {
                 ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
                 // --- search row
                 egui::Frame::new().inner_margin(Margin { left: 20, right: 10, top: 6, bottom: 6 }).show(ui, |ui| {
-                    ui.set_min_height(48.0);
+                    ui.set_min_height(44.0);
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = 0.0;
                         ui.label(RichText::new("\u{E721}").font(theme::icons(18.0)).color(pal.accent));
@@ -268,6 +268,19 @@ impl App {
                                 self.query.clear();
                                 self.focus_search = true;
                             }
+                            // Active filters sit after the query as chips; a click takes one off.
+                            // The layout runs right to left, so they are added last first.
+                            for (label, which) in self.active_filters().into_iter().rev() {
+                                ui.add_space(6.0);
+                                if widgets::removable(ui, &pal, &label).clicked() {
+                                    match which {
+                                        Active::Type => self.filter = 0,
+                                        Active::Size => self.size_f = 0,
+                                        Active::Date => self.date_f = 0,
+                                    }
+                                }
+                            }
+                            ui.add_space(6.0);
                             let edit = egui::TextEdit::singleline(&mut self.query)
                                 .hint_text(RichText::new("Search files and folders").font(theme::regular(18.0)).color(pal.dim))
                                 .font(theme::regular(18.0))
@@ -288,43 +301,6 @@ impl App {
                         });
                     });
                 });
-                // --- refine row
-                let refine = egui::Frame::new()
-                    .fill(pal.panel2)
-                    .corner_radius(CornerRadius { nw: 0, ne: 0, sw: 15, se: 15 })
-                    .inner_margin(Margin::symmetric(20, 10))
-                    .show(ui, |ui| {
-                        ui.set_min_width(ui.available_width());
-                        ui.horizontal(|ui| {
-                            ui.spacing_mut().item_spacing.x = 8.0;
-                            ui.label(RichText::new("Size").font(theme::semibold(12.5)).color(pal.dim));
-                            for (i, (label, tip)) in SIZES.iter().enumerate().skip(1) {
-                                if widgets::chip(ui, &pal, label, self.size_f == i).on_hover_text(*tip).clicked() {
-                                    self.size_f = if self.size_f == i { 0 } else { i };
-                                }
-                            }
-                            let (r, _) = ui.allocate_exact_size(vec2(1.0, 20.0), Sense::hover());
-                            ui.painter().rect_filled(r, 0.0, pal.line);
-                            ui.label(RichText::new("Modified").font(theme::semibold(12.5)).color(pal.dim));
-                            for (i, (label, tip)) in DATES.iter().enumerate().skip(1) {
-                                if widgets::chip(ui, &pal, label, self.date_f == i).on_hover_text(*tip).clicked() {
-                                    self.date_f = if self.date_f == i { 0 } else { i };
-                                }
-                            }
-                            if self.size_f != 0 || self.date_f != 0 {
-                                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                                    let link =
-                                        egui::Button::new(RichText::new("Clear filters").font(theme::medium(12.5)).color(pal.accent))
-                                            .frame(false);
-                                    if ui.add(link).clicked() {
-                                        self.size_f = 0;
-                                        self.date_f = 0;
-                                    }
-                                });
-                            }
-                        });
-                    });
-                ui.painter().hline(refine.response.rect.x_range(), refine.response.rect.top(), Stroke::new(1.0_f32, pal.line2));
             });
         });
         let rect = inner.response.rect;
@@ -360,6 +336,10 @@ impl App {
                     }
                 }
             });
+            ui.add_space(10.0);
+            pick(ui, "size-menu", "Size", &SIZES, &mut self.size_f);
+            ui.add_space(6.0);
+            pick(ui, "date-menu", "Modified", &DATES, &mut self.date_f);
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 seg(ui, &mut |ui| {
                     ui.spacing_mut().item_spacing.x = 2.0;
@@ -375,6 +355,21 @@ impl App {
                 });
             });
         });
+    }
+
+    /// The filters in force, as the chips in the search box show them.
+    fn active_filters(&self) -> Vec<(String, Active)> {
+        let mut out = Vec::new();
+        if let Some((label, _)) = PILLS.iter().find(|(_, i)| *i == self.filter && *i != 0) {
+            out.push((label.to_string(), Active::Type));
+        }
+        if self.size_f != 0 {
+            out.push((SIZES[self.size_f].0.to_string(), Active::Size));
+        }
+        if self.date_f != 0 {
+            out.push((DATES[self.date_f].0.to_string(), Active::Date));
+        }
+        out
     }
 
     pub(super) fn indexed_count(&self) -> u64 {
@@ -523,6 +518,34 @@ fn progress_bar(ui: &mut egui::Ui, pal: &Pal, fraction: f32) {
 }
 
 /// One caption button (46x44): glyph, hover fill (red for close).
+#[derive(Clone, Copy)]
+enum Active {
+    Type,
+    Size,
+    Date,
+}
+
+/// A Size or Modified dropdown: the pill shows the choice, the list below it sets it.
+fn pick(ui: &mut egui::Ui, id: &str, name: &str, options: &[(&str, &str)], value: &mut usize) {
+    let pal = theme::get(ui.ctx());
+    let label = if *value == 0 { name.to_string() } else { format!("{name}: {}", options[*value].0) };
+    let resp = widgets::dropdown(ui, &pal, &label, *value != 0);
+    let id = egui::Id::new(id);
+    if resp.clicked() {
+        ui.memory_mut(|m| m.toggle_popup(id));
+    }
+    egui::popup::popup_below_widget(ui, id, &resp, egui::PopupCloseBehavior::CloseOnClick, |ui| {
+        ui.set_min_width(170.0);
+        for (i, (label, tip)) in options.iter().enumerate() {
+            let r = ui.selectable_label(*value == i, RichText::new(*label).font(theme::regular(13.0)));
+            let r = if tip.is_empty() { r } else { r.on_hover_text(format!("Adds {tip}")) };
+            if r.clicked() {
+                *value = i;
+            }
+        }
+    });
+}
+
 fn glyph_is_maximize(glyph: &str) -> bool {
     glyph == "\u{E922}" || glyph == "\u{E923}"
 }

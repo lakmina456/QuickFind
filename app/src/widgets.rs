@@ -76,23 +76,6 @@ fn drawn(ui: &mut Ui, label: &str, name: &str, look: &Look, on: Option<bool>) ->
     resp.on_hover_cursor(CursorIcon::PointingHand)
 }
 
-/// Chip (Size / Modified filters): outlined pill, soft accent when on.
-pub fn chip(ui: &mut Ui, pal: &Pal, label: &str, on: bool) -> Response {
-    let look = Look {
-        fill: if on { pal.accent_soft } else { pal.panel },
-        fill_hover: if on { pal.accent_soft } else { pal.panel },
-        stroke: Stroke::new(1.0_f32, if on { pal.accent } else { pal.line }),
-        text: if on { pal.accent_ink } else { pal.text },
-        text_hover: if on { pal.accent_ink } else { pal.text },
-        font: if on { crate::theme::semibold(13.0) } else { crate::theme::medium(13.0) },
-        radius: 15,
-        height: 30.0,
-        pad_x: 13.0,
-        min_w: 0.0,
-    };
-    toggle_button(ui, label, &look, Some(on))
-}
-
 /// Segment inside a segmented control (file-type pills): accent fill when selected.
 pub fn segment(ui: &mut Ui, pal: &Pal, label: &str, on: bool, min_w: f32) -> Response {
     let look = Look {
@@ -177,4 +160,53 @@ pub fn icon_button(ui: &mut Ui, pal: &Pal, glyph: &str, size: Vec2, hover_fill: 
 /// A small `egui::Frame` look used for cards.
 pub fn card(pal: &Pal, radius: u8) -> egui::Frame {
     egui::Frame::new().fill(pal.panel).stroke(Stroke::new(1.0_f32, pal.line)).corner_radius(radius)
+}
+
+/// A pill with a chevron that opens a short list (the Size and Modified filters).
+pub fn dropdown(ui: &mut Ui, pal: &Pal, label: &str, on: bool) -> Response {
+    let font = if on { crate::theme::semibold(13.0) } else { crate::theme::medium(13.0) };
+    let text = if on { pal.accent_ink } else { pal.text };
+    let galley = ui.painter().layout_no_wrap(label.to_string(), font, text);
+    let w = galley.size().x + 13.0 + 8.0 + 10.0 + 12.0;
+    let (rect, resp) = ui.allocate_exact_size(vec2(w, 30.0), Sense::click());
+    let fill = if on {
+        pal.accent_soft
+    } else if resp.hovered() {
+        pal.hover
+    } else {
+        pal.panel
+    };
+    let r = CornerRadius::same(15);
+    ui.painter().rect_filled(rect, r, fill);
+    ui.painter().rect_stroke(rect, r, Stroke::new(1.0_f32, if on { pal.accent } else { pal.line }), StrokeKind::Inside);
+    let y = rect.center().y - galley.size().y / 2.0;
+    ui.painter().galley(egui::pos2(rect.left() + 13.0, y), galley, text);
+    let chevron = egui::pos2(rect.right() - 17.0, rect.center().y);
+    ui.painter().text(
+        chevron,
+        egui::Align2::CENTER_CENTER,
+        "\u{E70D}",
+        crate::theme::icons(9.0),
+        if on { pal.accent_ink } else { pal.dim },
+    );
+    accessible(ui, &resp, rect, r, WidgetType::ComboBox, label, None);
+    resp.on_hover_cursor(CursorIcon::PointingHand)
+}
+
+/// An active filter shown inside the search box; a click takes it off.
+pub fn removable(ui: &mut Ui, pal: &Pal, label: &str) -> Response {
+    let font = crate::theme::semibold(12.5);
+    let galley = ui.painter().layout_no_wrap(label.to_string(), font, pal.accent_ink);
+    let w = galley.size().x + 10.0 + 6.0 + 10.0 + 9.0;
+    let (rect, resp) = ui.allocate_exact_size(vec2(w, 26.0), Sense::click());
+    let r = CornerRadius::same(13);
+    let fill = if resp.hovered() { pal.accent_soft.gamma_multiply(1.4) } else { pal.accent_soft };
+    ui.painter().rect_filled(rect, r, fill);
+    let y = rect.center().y - galley.size().y / 2.0;
+    ui.painter().galley(egui::pos2(rect.left() + 10.0, y), galley, pal.accent_ink);
+    let x = egui::pos2(rect.right() - 14.0, rect.center().y);
+    ui.painter().text(x, egui::Align2::CENTER_CENTER, "\u{E711}", crate::theme::icons(8.0), pal.accent_ink);
+    let name = format!("Remove filter: {label}");
+    accessible(ui, &resp, rect, r, WidgetType::Button, &name, None);
+    resp.on_hover_text(name).on_hover_cursor(CursorIcon::PointingHand)
 }
