@@ -13,9 +13,11 @@ pub(super) const PILLS: [(&str, usize); 8] =
     [("All", 0), ("Folders", 5), ("Documents", 3), ("Pictures", 6), ("Audio", 1), ("Video", 7), ("Archives", 2), ("Apps", 4)];
 
 /// Size chips: label, search added.
-pub(super) const SIZES: [(&str, &str); 4] = [("Any size", ""), ("> 10 MB", "size:>10mb"), ("> 100 MB", "size:>100mb"), ("> 1 GB", "size:>1gb")];
+pub(super) const SIZES: [(&str, &str); 4] =
+    [("Any size", ""), ("> 10 MB", "size:>10mb"), ("> 100 MB", "size:>100mb"), ("> 1 GB", "size:>1gb")];
 /// Date chips: label, search added.
-pub(super) const DATES: [(&str, &str); 4] = [("Any date", ""), ("Today", "dm:today"), ("This week", "dm:thisweek"), ("This month", "dm:thismonth")];
+pub(super) const DATES: [(&str, &str); 4] =
+    [("Any date", ""), ("Today", "dm:today"), ("This week", "dm:thisweek"), ("This month", "dm:thismonth")];
 
 impl App {
     /// Custom caption: logo, name, menus | theme toggle, minimize, maximize, close.
@@ -54,7 +56,8 @@ impl App {
                 if caption(ui, &pal, "\u{E921}", size, hov, false, "Minimize").clicked() {
                     ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(true));
                 }
-                let (g, tip) = if self.settings.dark { ("\u{E706}", "Switch to light theme") } else { ("\u{E708}", "Switch to dark theme") };
+                let (g, tip) =
+                    if self.settings.dark { ("\u{E706}", "Switch to light theme") } else { ("\u{E708}", "Switch to dark theme") };
                 if caption(ui, &pal, g, size, hov, false, tip).clicked() {
                     self.settings.dark = !self.settings.dark;
                     theme::apply(ctx, self.settings.dark, &self.settings.accent);
@@ -141,7 +144,12 @@ impl App {
         let ring = ui.painter().add(egui::Shape::Noop);
         let outer = Rect::from_min_size(ui.cursor().min, vec2(0.0, 0.0));
         let _ = outer;
-        let shadow = egui::Shadow { offset: [0, 8], blur: 30, spread: 0, color: Color32::from_rgba_unmultiplied(0x14, 0x23, 0x46, if pal.dark { 90 } else { 36 }) };
+        let shadow = egui::Shadow {
+            offset: [0, 8],
+            blur: 30,
+            spread: 0,
+            color: Color32::from_rgba_unmultiplied(0x14, 0x23, 0x46, if pal.dark { 90 } else { 36 }),
+        };
         let inner = egui::Frame::new().inner_margin(Margin::same(4)).show(ui, |ui| {
             let width = ui.available_width();
             widgets::card(&pal, 16).shadow(shadow).show(ui, |ui| {
@@ -181,13 +189,25 @@ impl App {
                                 });
                             ui.add_space(8.0);
                             let label = self.match_count_label();
-                            ui.add_sized(vec2(110.0, 20.0), egui::Label::new(RichText::new(label).font(theme::regular(13.0)).color(pal.dim)));
+                            ui.add_sized(
+                                vec2(110.0, 20.0),
+                                egui::Label::new(RichText::new(label).font(theme::regular(13.0)).color(pal.dim)),
+                            );
                             ui.add_space(4.0);
-                            if widgets::icon_button(ui, &pal, "\u{E734}", vec2(30.0, 30.0), pal.hover, "Bookmark this search (Ctrl+D)").clicked() {
-                                crate::bookmarks::add(&mut self.bookmarks, &self.query, self.filter, crate::filters::FILTERS[self.filter].0);
+                            if widgets::icon_button(ui, &pal, "\u{E734}", vec2(30.0, 30.0), pal.hover, "Bookmark this search (Ctrl+D)")
+                                .clicked()
+                            {
+                                crate::bookmarks::add(
+                                    &mut self.bookmarks,
+                                    &self.query,
+                                    self.filter,
+                                    crate::filters::FILTERS[self.filter].0,
+                                );
                                 self.message = Some(("Search bookmarked".into(), std::time::Instant::now()));
                             }
-                            if !self.query.is_empty() && widgets::icon_button(ui, &pal, "\u{E711}", vec2(30.0, 30.0), pal.hover, "Clear search").clicked() {
+                            if !self.query.is_empty()
+                                && widgets::icon_button(ui, &pal, "\u{E711}", vec2(30.0, 30.0), pal.hover, "Clear search").clicked()
+                            {
                                 self.query.clear();
                                 self.focus_search = true;
                             }
@@ -235,7 +255,9 @@ impl App {
                             }
                             if self.size_f != 0 || self.date_f != 0 {
                                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                                    let link = egui::Button::new(RichText::new("Clear filters").font(theme::medium(12.5)).color(pal.accent)).frame(false);
+                                    let link =
+                                        egui::Button::new(RichText::new("Clear filters").font(theme::medium(12.5)).color(pal.accent))
+                                            .frame(false);
                                     if ui.add(link).clicked() {
                                         self.size_f = 0;
                                         self.date_f = 0;
@@ -299,16 +321,29 @@ impl App {
 
     pub(super) fn indexed_count(&self) -> u64 {
         let n = crate::search::INDEXED.load(Ordering::Relaxed);
-        if self.progress.running.load(Ordering::Relaxed) { n.max(self.progress.found.load(Ordering::Relaxed)) } else { n }
+        if self.progress.running.load(Ordering::Relaxed) {
+            n.max(self.progress.found.load(Ordering::Relaxed))
+        } else {
+            n
+        }
     }
 
     pub(super) fn has_active_search(&self) -> bool {
-        !self.query.trim().is_empty() || self.filter != 0 || self.size_f != 0 || self.date_f != 0 || self.location.is_some() || self.settings.content_search
+        !self.query.trim().is_empty()
+            || self.filter != 0
+            || self.size_f != 0
+            || self.date_f != 0
+            || self.location.is_some()
+            || self.settings.content_search
     }
 
     fn match_count_label(&self) -> String {
         if self.has_active_search() {
-            if self.ids.len() == 1 { "1 result".into() } else { format!("{} results", thousands(self.ids.len() as u64)) }
+            if self.ids.len() == 1 {
+                "1 result".into()
+            } else {
+                format!("{} results", thousands(self.ids.len() as u64))
+            }
         } else {
             format!("{} items", thousands(self.indexed_count().max(self.ids.len() as u64)))
         }
@@ -337,7 +372,8 @@ impl App {
             let mut t = format!("{} items selected", thousands(sel as u64));
             if sel <= 20_000 {
                 let idx = self.index.read().unwrap();
-                let total: u64 = self.selected.iter().filter_map(|i| idx.entries.get(*i as usize)).filter(|e| !e.is_dir()).map(|e| e.size).sum();
+                let total: u64 =
+                    self.selected.iter().filter_map(|i| idx.entries.get(*i as usize)).filter(|e| !e.is_dir()).map(|e| e.size).sum();
                 if total > 0 {
                     t.push_str(&format!("  \u{b7}  {}", crate::platform::human_size(total)));
                 }
@@ -414,7 +450,13 @@ fn caption(ui: &mut egui::Ui, pal: &Pal, glyph: &str, size: egui::Vec2, hover: C
     if hovered {
         ui.painter().rect_filled(rect, 0.0, hover);
     }
-    let color = if hovered && close { Color32::WHITE } else if hovered { pal.text } else { pal.dim };
+    let color = if hovered && close {
+        Color32::WHITE
+    } else if hovered {
+        pal.text
+    } else {
+        pal.dim
+    };
     ui.painter().text(pos2(rect.center().x, rect.center().y), Align2::CENTER_CENTER, glyph, theme::icons(10.0), color);
     resp.on_hover_text(tip)
 }

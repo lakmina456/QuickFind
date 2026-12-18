@@ -34,7 +34,14 @@ pub struct Rules {
     pub junk: bool,
 }
 
-static RULES: RwLock<Rules> = RwLock::new(Rules { exclude: Vec::new(), hide_hidden: false, hide_system: false, drives_off: Vec::new(), include_extra: false, junk: false });
+static RULES: RwLock<Rules> = RwLock::new(Rules {
+    exclude: Vec::new(),
+    hide_hidden: false,
+    hide_system: false,
+    drives_off: Vec::new(),
+    include_extra: false,
+    junk: false,
+});
 
 pub fn set_rules(r: Rules) {
     *RULES.write().unwrap() = r;
@@ -48,13 +55,7 @@ pub fn active_roots() -> Vec<String> {
 
 fn excluded(list: &[String], dir: &str, name: &str) -> bool {
     let lname = name.to_lowercase();
-    list.iter().any(|x| {
-        if x.contains('\\') {
-            crate::index::join(dir, name).to_lowercase() == *x
-        } else {
-            *x == lname
-        }
-    })
+    list.iter().any(|x| if x.contains('\\') { crate::index::join(dir, name).to_lowercase() == *x } else { *x == lname })
 }
 
 /// Fixed drives such as "C:".
@@ -258,18 +259,41 @@ pub fn meta_times(md: &std::fs::Metadata) -> (u32, u64, u64) {
 }
 
 const JUNK_DIRS: [&str; 12] = [
-    "$recycle.bin", "system volume information", "recovery", "node_modules", ".git", ".svn", ".hg", ".cache",
-    "__pycache__", ".nuget", "inetcache", "temporary internet files",
+    "$recycle.bin",
+    "system volume information",
+    "recovery",
+    "node_modules",
+    ".git",
+    ".svn",
+    ".hg",
+    ".cache",
+    "__pycache__",
+    ".nuget",
+    "inetcache",
+    "temporary internet files",
 ];
 const JUNK_FILES: [&str; 3] = ["thumbs.db", "desktop.ini", ".ds_store"];
 const JUNK_PATHS: [&str; 20] = [
-    r"\windows\winsxs\", r"\windows\installer\", r"\windows\servicing\", r"\windows\softwaredistribution\",
-    r"\windows\assembly\", r"\appdata\local\temp\", r"\appdata\local\microsoft\windows\inetcache\",
-    r"\appdata\local\microsoft\windows\webcache\", r"\appdata\local\microsoft\windows\notifications\",
-    r"\appdata\local\packages\", r"\appdata\local\pip\cache\", r"\appdata\local\npm-cache\",
-    r"\appdata\local\yarn\", r"\appdata\local\pnpm-store\", r"\appdata\local\docker\",
-    r"\appdata\local\crashdumps\", r"\appdata\roaming\code\cache\", r"\appdata\roaming\code\cacheddata\",
-    r"\appdata\roaming\cursor\cache\", r"\appdata\roaming\cursor\cacheddata\",
+    r"\windows\winsxs\",
+    r"\windows\installer\",
+    r"\windows\servicing\",
+    r"\windows\softwaredistribution\",
+    r"\windows\assembly\",
+    r"\appdata\local\temp\",
+    r"\appdata\local\microsoft\windows\inetcache\",
+    r"\appdata\local\microsoft\windows\webcache\",
+    r"\appdata\local\microsoft\windows\notifications\",
+    r"\appdata\local\packages\",
+    r"\appdata\local\pip\cache\",
+    r"\appdata\local\npm-cache\",
+    r"\appdata\local\yarn\",
+    r"\appdata\local\pnpm-store\",
+    r"\appdata\local\docker\",
+    r"\appdata\local\crashdumps\",
+    r"\appdata\roaming\code\cache\",
+    r"\appdata\roaming\code\cacheddata\",
+    r"\appdata\roaming\cursor\cache\",
+    r"\appdata\roaming\cursor\cacheddata\",
 ];
 
 /// Junk filter (same lists as QuickFind): lock files, caches, VCS folders, Recycle Bin ...

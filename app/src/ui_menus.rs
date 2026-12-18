@@ -90,7 +90,9 @@ impl App {
                 }
                 ui.separator();
                 ui.menu_button("Quick views", |ui| {
-                    for (i, label) in ["Biggest files", "Biggest folders", "Duplicate names", "Empty folders", "Changed today"].iter().enumerate() {
+                    for (i, label) in
+                        ["Biggest files", "Biggest folders", "Duplicate names", "Empty folders", "Changed today"].iter().enumerate()
+                    {
                         if ui.button(*label).clicked() {
                             self.quick_view(i as u8);
                             ui.close_menu();

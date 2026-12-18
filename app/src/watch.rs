@@ -72,12 +72,7 @@ pub fn start(index: Arc<RwLock<Index>>, roots: Vec<String>, ctx: eframe::egui::C
 }
 
 fn build_lookup(idx: &Index) -> HashMap<Box<str>, u32> {
-    idx.dirs
-        .iter()
-        .enumerate()
-        .filter(|(_, d)| !d.fold.is_empty())
-        .map(|(i, d)| (d.fold.clone(), i as u32))
-        .collect()
+    idx.dirs.iter().enumerate().filter(|(_, d)| !d.fold.is_empty()).map(|(i, d)| (d.fold.clone(), i as u32)).collect()
 }
 
 fn split(path: &str) -> Option<(&str, &str)> {
@@ -144,7 +139,17 @@ fn apply(idx: &mut Index, lookup: &mut HashMap<Box<str>, u32>, batch: HashSet<St
 }
 
 #[allow(clippy::too_many_arguments)]
-fn add_new(idx: &mut Index, lookup: &mut HashMap<Box<str>, u32>, pid: u32, path: &str, is_dir: bool, size: u64, attrs: u32, mtime: u64, ctime: u64) {
+fn add_new(
+    idx: &mut Index,
+    lookup: &mut HashMap<Box<str>, u32>,
+    pid: u32,
+    path: &str,
+    is_dir: bool,
+    size: u64,
+    attrs: u32,
+    mtime: u64,
+    ctime: u64,
+) {
     let Some((_, name)) = split(path) else { return };
     let mut self_dir = crate::index::NONE;
     if is_dir {

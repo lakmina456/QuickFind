@@ -8,14 +8,8 @@ pub const PICTURE: &str = "ani;bmp;gif;ico;jpe;jpeg;jpg;pcx;png;psd;tga;tif;tiff
 pub const VIDEO: &str = "3g2;3gp;3gp2;3gpp;amr;amv;asf;avi;bdmv;bik;d2v;divx;drc;dsa;dsm;dss;dsv;evo;f4v;flc;fli;flic;flv;hdmov;ifo;ivf;m1v;m2p;m2t;m2ts;m2v;m4v;mkv;mp2v;mp4;mp4v;mpe;mpeg;mpg;mpls;mpv2;mpv4;mov;mts;ogm;ogv;pss;pva;qt;ram;ratdvd;rm;rmm;rmvb;roq;rpm;smil;smk;swf;tp;tpr;ts;vob;vp6;webm;wm;wmp;wmv";
 
 /// Macros usable in a search: `audio:`, `zip:` ...
-pub const MACROS: &[(&str, &str)] = &[
-    ("audio:", AUDIO),
-    ("zip:", COMPRESSED),
-    ("doc:", DOCUMENT),
-    ("exe:", EXECUTABLE),
-    ("pic:", PICTURE),
-    ("video:", VIDEO),
-];
+pub const MACROS: &[(&str, &str)] =
+    &[("audio:", AUDIO), ("zip:", COMPRESSED), ("doc:", DOCUMENT), ("exe:", EXECUTABLE), ("pic:", PICTURE), ("video:", VIDEO)];
 
 /// The filter list: (label, search it adds).
 pub const FILTERS: &[(&str, &str)] = &[

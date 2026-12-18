@@ -100,10 +100,18 @@ pub fn transfer(paths: &[String], dest: &std::path::Path, mv: bool) -> String {
         } else {
             copy_all(src, &target)
         };
-        if done.is_ok() { ok += 1 } else { failed += 1 }
+        if done.is_ok() {
+            ok += 1
+        } else {
+            failed += 1
+        }
     }
     let verb = if mv { "Moved" } else { "Copied" };
-    if failed == 0 { format!("{verb} {ok} item(s)") } else { format!("{verb} {ok} item(s), {failed} failed") }
+    if failed == 0 {
+        format!("{verb} {ok} item(s)")
+    } else {
+        format!("{verb} {ok} item(s), {failed} failed")
+    }
 }
 
 fn copy_all(src: &std::path::Path, dst: &std::path::Path) -> std::io::Result<()> {
@@ -120,7 +128,11 @@ fn copy_all(src: &std::path::Path, dst: &std::path::Path) -> std::io::Result<()>
 }
 
 fn remove_all(p: &std::path::Path) -> std::io::Result<()> {
-    if p.is_dir() { std::fs::remove_dir_all(p) } else { std::fs::remove_file(p) }
+    if p.is_dir() {
+        std::fs::remove_dir_all(p)
+    } else {
+        std::fs::remove_file(p)
+    }
 }
 
 /// Zip files and folders into `zip_path` (uses the system's Compress-Archive). Returns a summary.
@@ -166,11 +178,18 @@ pub fn batch_names(names: &[String], find: &str, with: &str, number: bool) -> Ve
 pub fn batch_rename(paths: &[String], new_names: &[String]) -> String {
     let (mut ok, mut failed) = (0, 0);
     for (p, n) in paths.iter().zip(new_names) {
-        if rename(p, n).is_ok() { ok += 1 } else { failed += 1 }
+        if rename(p, n).is_ok() {
+            ok += 1
+        } else {
+            failed += 1
+        }
     }
-    if failed == 0 { format!("Renamed {ok} item(s)") } else { format!("Renamed {ok} item(s), {failed} failed") }
+    if failed == 0 {
+        format!("Renamed {ok} item(s)")
+    } else {
+        format!("Renamed {ok} item(s), {failed} failed")
+    }
 }
-
 
 /// Put the files on the clipboard the way Explorer does, so they can be pasted into
 /// Explorer, e-mail or chat (the practical stand-in for dragging results out).
@@ -206,7 +225,11 @@ pub fn copy_files_to_clipboard(paths: &[String]) -> Result<(), String> {
         EmptyClipboard();
         let ok = !SetClipboardData(15, h).is_null(); // CF_HDROP
         CloseClipboard();
-        if ok { Ok(()) } else { Err("Could not copy".into()) }
+        if ok {
+            Ok(())
+        } else {
+            Err("Could not copy".into())
+        }
     }
     #[cfg(not(windows))]
     {

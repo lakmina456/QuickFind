@@ -6,9 +6,7 @@ use crate::index::{Entry, Index};
 use crate::platform::{attrib_text, size_text};
 use crate::search::SortKey;
 use crate::theme::{self, Pal};
-use eframe::egui::{
-    self, text::LayoutJob, Align, Color32, CornerRadius, Layout, Rect, RichText, Sense, Shape, Stroke, TextFormat, Vec2,
-};
+use eframe::egui::{self, text::LayoutJob, Align, Color32, CornerRadius, Layout, Rect, RichText, Sense, Shape, Stroke, TextFormat, Vec2};
 use egui_extras::{Column, TableBuilder};
 
 #[derive(Clone, Copy)]
@@ -73,8 +71,12 @@ impl<'a> TableView<'a> {
     pub fn show(&self, ui: &mut egui::Ui, actions: &mut Vec<RowAction>) {
         let c = self.columns;
         // Name and Location share the free width 1.2 : 1.8, like the original's star columns.
-        let fixed = 24.0 + if c.size { 100.0 } else { 0.0 } + if c.extension { 64.0 } else { 0.0 }
-            + if c.modified { 152.0 } else { 0.0 } + if c.created { 152.0 } else { 0.0 } + if c.attributes { 64.0 } else { 0.0 };
+        let fixed = 24.0
+            + if c.size { 100.0 } else { 0.0 }
+            + if c.extension { 64.0 } else { 0.0 }
+            + if c.modified { 152.0 } else { 0.0 }
+            + if c.created { 152.0 } else { 0.0 }
+            + if c.attributes { 64.0 } else { 0.0 };
         let flex = (ui.available_width() - fixed - 152.0).max(420.0);
         let (name_w, loc_w) = if c.path { (flex * 0.4, flex * 0.6) } else { (flex, 0.0) };
         let mut cols = vec![Col { key: SortKey::Name, title: "Name", width: name_w, min: 120.0, right: false }];
@@ -119,12 +121,8 @@ impl<'a> TableView<'a> {
                 for (i, col) in cols.iter().enumerate() {
                     header.col(|ui| {
                         let rect = ui.max_rect();
-                        let radius = CornerRadius {
-                            nw: if i == 0 { 15 } else { 0 },
-                            ne: if i + 1 == n_cols { 15 } else { 0 },
-                            sw: 0,
-                            se: 0,
-                        };
+                        let radius =
+                            CornerRadius { nw: if i == 0 { 15 } else { 0 }, ne: if i + 1 == n_cols { 15 } else { 0 }, sw: 0, se: 0 };
                         ui.painter().rect_filled(rect, radius, pal.panel2);
                         let resp = ui.interact(rect, ui.id().with(col.title), Sense::click());
                         ui.painter().hline(rect.x_range(), rect.bottom() - 0.5, Stroke::new(1.0_f32, pal.line));
@@ -186,7 +184,12 @@ impl<'a> TableView<'a> {
         }
         let first = i == 0;
         let last = i + 1 == n;
-        let radius = CornerRadius { nw: if first { 8 } else { 0 }, sw: if first { 8 } else { 0 }, ne: if last { 8 } else { 0 }, se: if last { 8 } else { 0 } };
+        let radius = CornerRadius {
+            nw: if first { 8 } else { 0 },
+            sw: if first { 8 } else { 0 },
+            ne: if last { 8 } else { 0 },
+            se: if last { 8 } else { 0 },
+        };
         let mut band = r.shrink2(Vec2::new(0.0, 1.0));
         if first {
             band.min.x += 4.0;
@@ -210,7 +213,11 @@ impl<'a> TableView<'a> {
             }
             SortKey::Path => {
                 ui.add_space(12.0);
-                ui.add(egui::Label::new(RichText::new(self.index.dir_path(e)).font(theme::mono(12.0)).color(pal.dim)).truncate().selectable(false));
+                ui.add(
+                    egui::Label::new(RichText::new(self.index.dir_path(e)).font(theme::mono(12.0)).color(pal.dim))
+                        .truncate()
+                        .selectable(false),
+                );
             }
             key => {
                 let (text, font) = match key {
@@ -317,7 +324,8 @@ pub fn draw_icon(ui: &mut egui::Ui, e: &Entry, ext: &str, pal: &Pal, icons: &std
         return;
     }
     let page = Rect::from_min_max(rect.min + Vec2::new(2.5, 0.5), rect.max - Vec2::new(2.5, 0.5));
-    let (fill, edge) = if pal.dark { (Color32::from_rgb(52, 56, 70), Color32::from_rgb(86, 92, 112)) } else { (Color32::WHITE, Color32::from_gray(170)) };
+    let (fill, edge) =
+        if pal.dark { (Color32::from_rgb(52, 56, 70), Color32::from_rgb(86, 92, 112)) } else { (Color32::WHITE, Color32::from_gray(170)) };
     p.rect_filled(page, 2.0, fill);
     p.rect_stroke(page, 2.0, Stroke::new(1.0_f32, edge), egui::StrokeKind::Inside);
     let band = match kind_of(ext) {

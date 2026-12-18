@@ -27,7 +27,8 @@ pub fn load() -> Vec<Bookmark> {
 }
 
 fn save(list: &[Bookmark]) {
-    let text: String = list.iter().map(|b| format!("{}\t{}\t{}\n", b.filter, b.name.replace('\t', " "), b.query.replace(['\t', '\n'], " "))).collect();
+    let text: String =
+        list.iter().map(|b| format!("{}\t{}\t{}\n", b.filter, b.name.replace('\t', " "), b.query.replace(['\t', '\n'], " "))).collect();
     if let Some(p) = file().parent() {
         let _ = std::fs::create_dir_all(p);
     }

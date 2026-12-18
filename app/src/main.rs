@@ -1,30 +1,30 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 mod actions;
-mod icons;
-mod tray;
-mod history;
-mod hotkey;
-mod sysinfo;
-mod widgets;
 mod bookmarks;
-mod preview;
-mod settings;
-mod theme;
 mod dates;
 mod filters;
 mod help;
+mod history;
+mod hotkey;
+mod icons;
 mod index;
 mod locale;
 mod platform;
+mod preview;
 mod query;
 mod scan;
 mod search;
+mod settings;
 mod startup;
+mod sysinfo;
 mod table;
+mod theme;
+mod tray;
 mod ui;
 mod update;
 mod watch;
+mod widgets;
 
 use eframe::egui;
 use std::path::PathBuf;
@@ -52,7 +52,9 @@ fn main() -> eframe::Result<()> {
             "entries {n} folders {dirs} scan {:.1}s saved {saved} reload {loaded} entries in {load_secs:.1}s\n",
             scanned.as_secs_f32()
         );
-        for q in ["a", "report", "*.png", "ext:jpg;png", "windows\\ system32\\ .dll", "size:>100mb", "dm:thisweek", "<foo|bar> !node_modules"] {
+        for q in
+            ["a", "report", "*.png", "ext:jpg;png", "windows\\ system32\\ .dll", "size:>100mb", "dm:thisweek", "<foo|bar> !node_modules"]
+        {
             let (n, ms) = search::time_query(&index, q);
             report.push_str(&format!("{q:>28}  {n:>9} results  {ms:>5} ms\n"));
         }
@@ -60,11 +62,7 @@ fn main() -> eframe::Result<()> {
         eprint!("{report}");
         return Ok(());
     }
-    let screenshot = args
-        .iter()
-        .position(|a| a == "--screenshot")
-        .and_then(|i| args.get(i + 1))
-        .map(PathBuf::from);
+    let screenshot = args.iter().position(|a| a == "--screenshot").and_then(|i| args.get(i + 1)).map(PathBuf::from);
 
     if args.iter().any(|a| a == "--updated") {
         // Started by the updater: let the old copy finish exiting first, or the

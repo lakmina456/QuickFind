@@ -25,18 +25,18 @@ pub const APP_NAME: &str = "QuickFind";
 #[path = "ui_start.rs"]
 mod start;
 pub use start::StartOptions;
-#[path = "ui_menus.rs"]
-mod menus;
 #[path = "ui_bar.rs"]
 mod bar;
-#[path = "ui_panels.rs"]
-mod panels;
-#[path = "ui_side.rs"]
-mod side;
 #[path = "ui_inspector.rs"]
 mod inspector;
 #[path = "ui_layout.rs"]
 mod layout_impl;
+#[path = "ui_menus.rs"]
+mod menus;
+#[path = "ui_panels.rs"]
+mod panels;
+#[path = "ui_side.rs"]
+mod side;
 #[path = "ui_update.rs"]
 mod update_ui;
 
@@ -289,7 +289,14 @@ impl App {
     }
 
     fn cur_tab(&self) -> Tab {
-        Tab { query: self.query.clone(), filter: self.filter, size_f: self.size_f, date_f: self.date_f, sort: self.sort, ascending: self.ascending }
+        Tab {
+            query: self.query.clone(),
+            filter: self.filter,
+            size_f: self.size_f,
+            date_f: self.date_f,
+            sort: self.sort,
+            ascending: self.ascending,
+        }
     }
 
     fn load_tab(&mut self, t: Tab) {
@@ -377,7 +384,9 @@ impl App {
     /// Copy or move the selection (or the clicked row) into a folder chosen by the user.
     fn transfer_to(&mut self, id: u32, mv: bool) {
         let paths = if self.selected.contains(&id) { self.selected_paths() } else { vec![self.entry_text(id, 0)] };
-        let Some(dest) = rfd::FileDialog::new().set_title(if mv { "Move to folder" } else { "Copy to folder" }).pick_folder() else { return };
+        let Some(dest) = rfd::FileDialog::new().set_title(if mv { "Move to folder" } else { "Copy to folder" }).pick_folder() else {
+            return;
+        };
         let tx = self.task_tx.clone();
         self.message = Some((if mv { "Moving..." } else { "Copying..." }.into(), Instant::now()));
         std::thread::spawn(move || {
@@ -440,7 +449,14 @@ impl App {
         };
         let changed_query = match &self.last_req {
             None => true,
-            Some(l) => l.text != req.text || l.opts != req.opts || l.sort != req.sort || l.ascending != req.ascending || l.epoch != req.epoch || l.root != req.root,
+            Some(l) => {
+                l.text != req.text
+                    || l.opts != req.opts
+                    || l.sort != req.sort
+                    || l.ascending != req.ascending
+                    || l.epoch != req.epoch
+                    || l.root != req.root
+            }
         };
         let changed_gen = self.last_req.as_ref().is_some_and(|l| l.generation != req.generation);
         let wait = if ready { Duration::from_millis(300) } else { Duration::from_millis(1000) };
@@ -737,7 +753,9 @@ impl App {
             }
             return;
         }
-        if down { self.move_cursor(1, shift); }
+        if down {
+            self.move_cursor(1, shift);
+        }
         if up {
             if self.cursor == Some(0) && !shift {
                 self.results_focus = false;
@@ -746,18 +764,32 @@ impl App {
                 self.move_cursor(-1, shift);
             }
         }
-        if pgdn { self.move_cursor(20, shift); }
-        if pgup { self.move_cursor(-20, shift); }
-        if home && !cmd { self.move_cursor(-(self.ids.len() as i64), shift); }
-        if end && !cmd { self.move_cursor(self.ids.len() as i64, shift); }
+        if pgdn {
+            self.move_cursor(20, shift);
+        }
+        if pgup {
+            self.move_cursor(-20, shift);
+        }
+        if home && !cmd {
+            self.move_cursor(-(self.ids.len() as i64), shift);
+        }
+        if end && !cmd {
+            self.move_cursor(self.ids.len() as i64, shift);
+        }
         if f2 {
-            if let Some(id) = self.first_selected() { self.start_rename(id); }
+            if let Some(id) = self.first_selected() {
+                self.start_rename(id);
+            }
         }
         if del && !self.selected.is_empty() {
-            if let Some(id) = self.first_selected() { self.start_delete(id); }
+            if let Some(id) = self.first_selected() {
+                self.start_delete(id);
+            }
         }
         if enter && alt {
-            if let Some(id) = self.first_selected() { crate::actions::properties(&self.entry_text(id, 0)); }
+            if let Some(id) = self.first_selected() {
+                crate::actions::properties(&self.entry_text(id, 0));
+            }
         } else if enter {
             for p in self.selected_paths().into_iter().take(16) {
                 open(&p);

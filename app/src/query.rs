@@ -54,7 +54,11 @@ impl Mods {
 enum TextMode {
     Contains(String),
     /// Plain text that splits into parts (see `split_parts`): the whole text in a row, or every part anywhere in the name.
-    Parts { whole: String, pieces: Vec<String>, ext: Option<String> },
+    Parts {
+        whole: String,
+        pieces: Vec<String>,
+        ext: Option<String>,
+    },
     Equals(String),
     Starts(String),
     Ends(String),
@@ -77,7 +81,11 @@ enum Term {
     Content(String),
     Size(u64, u64),
     SizeUnknown,
-    Date { created: bool, lo: i64, hi: i64 },
+    Date {
+        created: bool,
+        lo: i64,
+        hi: i64,
+    },
     InFolder(String),
     Len(u64, u64),
     Empty,
@@ -111,9 +119,32 @@ enum Tok {
 }
 
 const MODIFIERS: &[&str] = &[
-    "nocase:", "case:", "nopath:", "path:", "nowholeword:", "wholeword:", "noww:", "ww:", "noregex:", "regex:",
-    "nodiacritics:", "diacritics:", "nowildcards:", "wildcards:", "wholefilename:", "wfn:", "startwith:", "endwith:",
-    "files:", "file:", "folders:", "folder:", "ascii:", "utf8:", "nofile:", "nofolder:",
+    "nocase:",
+    "case:",
+    "nopath:",
+    "path:",
+    "nowholeword:",
+    "wholeword:",
+    "noww:",
+    "ww:",
+    "noregex:",
+    "regex:",
+    "nodiacritics:",
+    "diacritics:",
+    "nowildcards:",
+    "wildcards:",
+    "wholefilename:",
+    "wfn:",
+    "startwith:",
+    "endwith:",
+    "files:",
+    "file:",
+    "folders:",
+    "folder:",
+    "ascii:",
+    "utf8:",
+    "nofile:",
+    "nofolder:",
 ];
 
 fn is_modifier_only(w: &str) -> bool {
@@ -207,7 +238,11 @@ impl<'a> Parser<'a> {
             self.pos += 1;
             alts.push(self.parse_and(mods));
         }
-        if alts.len() == 1 { alts.pop().unwrap() } else { Node::Or(alts) }
+        if alts.len() == 1 {
+            alts.pop().unwrap()
+        } else {
+            Node::Or(alts)
+        }
     }
 
     fn parse_and(&mut self, mods: &Mods) -> Node {
@@ -237,7 +272,11 @@ impl<'a> Parser<'a> {
         }
         // Reading file contents is slow: do it last, on what the other terms left.
         items.sort_by_key(|n| matches!(n, Node::Leaf { term: Term::Content(_), .. }));
-        if items.len() == 1 { items.pop().unwrap() } else { Node::And(items) }
+        if items.len() == 1 {
+            items.pop().unwrap()
+        } else {
+            Node::And(items)
+        }
     }
 
     fn parse_unary(&mut self, mods: &Mods) -> Option<Node> {
@@ -271,7 +310,11 @@ impl<'a> Parser<'a> {
         let mods = outer.merge(&m);
         let lower = rest.to_ascii_lowercase();
         let func = |name: &str| -> Option<&str> {
-            if lower.starts_with(name) { Some(&rest[name.len()..]) } else { None }
+            if lower.starts_with(name) {
+                Some(&rest[name.len()..])
+            } else {
+                None
+            }
         };
         for (macro_name, exts) in crate::filters::MACROS {
             if let Some(arg) = func(macro_name) {
@@ -363,11 +406,7 @@ impl<'a> Parser<'a> {
         } else if whole_word {
             TextMode::Word(norm(&text_norm))
         } else if let (false, Some((pieces, ext))) = (path, split_parts(&text_norm)) {
-            TextMode::Parts {
-                whole: norm(&text_norm),
-                pieces: pieces.iter().map(|p| norm(p)).collect(),
-                ext: ext.map(|x| norm(&x)),
-            }
+            TextMode::Parts { whole: norm(&text_norm), pieces: pieces.iter().map(|p| norm(p)).collect(), ext: ext.map(|x| norm(&x)) }
         } else {
             TextMode::Contains(norm(&text_norm))
         };
@@ -435,9 +474,7 @@ fn split_exts(s: &str) -> Vec<String> {
 /// "<", ">", "<=", ">=", "=", "a..b" or "a-b" over numbers converted by `unit`.
 fn parse_compare(arg: &str, value: impl Fn(&str) -> Option<(u64, u64)>) -> Option<(u64, u64)> {
     let a = arg.trim();
-    for (op, f) in [
-        ("<=", 0u8), (">=", 1), ("<", 2), (">", 3), ("=", 4),
-    ] {
+    for (op, f) in [("<=", 0u8), (">=", 1), ("<", 2), (">", 3), ("=", 4)] {
         if let Some(v) = a.strip_prefix(op) {
             let (lo, hi) = value(v)?;
             return Some(match f {
@@ -456,7 +493,6 @@ fn parse_compare(arg: &str, value: impl Fn(&str) -> Option<(u64, u64)>) -> Optio
     }
     value(a)
 }
-
 
 /// size: keywords and values (see MECHANICS.md, sub_140055200).
 fn parse_size(arg: &str) -> Option<Term> {
@@ -506,8 +542,20 @@ fn parse_attrib(s: &str) -> u32 {
     let mut a = 0;
     for c in s.to_ascii_uppercase().chars() {
         a |= match c {
-            'R' => 0x1, 'H' => 0x2, 'S' => 0x4, 'D' => 0x10, 'A' => 0x20, 'N' => 0x80, 'T' => 0x100,
-            'P' => 0x200, 'L' => 0x400, 'C' => 0x800, 'O' => 0x1000, 'I' => 0x2000, 'E' => 0x4000, _ => 0,
+            'R' => 0x1,
+            'H' => 0x2,
+            'S' => 0x4,
+            'D' => 0x10,
+            'A' => 0x20,
+            'N' => 0x80,
+            'T' => 0x100,
+            'P' => 0x200,
+            'L' => 0x400,
+            'C' => 0x800,
+            'O' => 0x1000,
+            'I' => 0x2000,
+            'E' => 0x4000,
+            _ => 0,
         };
     }
     a

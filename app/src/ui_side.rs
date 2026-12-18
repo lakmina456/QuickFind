@@ -52,8 +52,12 @@ impl App {
                     }
                     if marks.is_empty() {
                         ui.add(
-                            egui::Label::new(RichText::new("Bookmark a search with the star in the search bar.").font(theme::regular(11.5)).color(pal.dim))
-                                .wrap(),
+                            egui::Label::new(
+                                RichText::new("Bookmark a search with the star in the search bar.")
+                                    .font(theme::regular(11.5))
+                                    .color(pal.dim),
+                            )
+                            .wrap(),
                         );
                     }
                 });
@@ -75,10 +79,17 @@ impl App {
         if resp.clicked() {
             ui.memory_mut(|m| m.toggle_popup(id));
         }
-        egui::popup::popup_above_or_below_widget(ui, id, &resp, egui::AboveOrBelow::Above, egui::PopupCloseBehavior::CloseOnClickOutside, |ui| {
-            ui.set_min_width(300.0);
-            self.index_menu(ui, ctx);
-        });
+        egui::popup::popup_above_or_below_widget(
+            ui,
+            id,
+            &resp,
+            egui::AboveOrBelow::Above,
+            egui::PopupCloseBehavior::CloseOnClickOutside,
+            |ui| {
+                ui.set_min_width(300.0);
+                self.index_menu(ui, ctx);
+            },
+        );
         ui.add_space(8.0);
     }
 

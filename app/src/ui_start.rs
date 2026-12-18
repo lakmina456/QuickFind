@@ -36,16 +36,31 @@ impl StartOptions {
             let next = args.get(i + 1).cloned();
             let mut took = false;
             match a.as_str() {
-                "-s" | "-search" => { o.search = next; took = true; }
-                "-filter" => { o.filter = next; took = true; }
-                "-bookmark" => { o.bookmark = next; took = true; }
-                "-location" => { o.location = next; took = true; }
+                "-s" | "-search" => {
+                    o.search = next;
+                    took = true;
+                }
+                "-filter" => {
+                    o.filter = next;
+                    took = true;
+                }
+                "-bookmark" => {
+                    o.bookmark = next;
+                    took = true;
+                }
+                "-location" => {
+                    o.location = next;
+                    took = true;
+                }
                 "-dark" => o.dark = Some(true),
                 "-light" => o.dark = Some(false),
                 "-inspector" => o.inspector = true,
                 "-palette" => o.palette = true,
                 "-selectfirst" => o.select_first = true,
-                "-accent" => { o.accent = next; took = true; }
+                "-accent" => {
+                    o.accent = next;
+                    took = true;
+                }
                 "-sort" => {
                     o.sort = next.as_deref().map(|s| s.to_ascii_lowercase()).and_then(|s| match s.replace(['_', ' '], "").as_str() {
                         "name" => Some(SortKey::Name),

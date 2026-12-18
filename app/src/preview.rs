@@ -19,7 +19,11 @@ pub enum Body {
 pub enum PdfState {
     Loading,
     /// `uri` names the PNG bytes for egui's image loader.
-    Ready { uri: String, png: Arc<[u8]>, pages: u32 },
+    Ready {
+        uri: String,
+        png: Arc<[u8]>,
+        pages: u32,
+    },
     Failed,
 }
 
@@ -50,7 +54,16 @@ pub fn build(idx: &Index, id: u32, ctx: &egui::Context) -> Option<Preview> {
         format!("{} file", ext.to_uppercase())
     };
     let mut rows = Vec::new();
-    rows.push(("Type", if is_dir { "Folder".to_string() } else if ext.is_empty() { "File".to_string() } else { format!("{} file", ext.to_uppercase()) }));
+    rows.push((
+        "Type",
+        if is_dir {
+            "Folder".to_string()
+        } else if ext.is_empty() {
+            "File".to_string()
+        } else {
+            format!("{} file", ext.to_uppercase())
+        },
+    ));
     if is_dir {
         rows.push(("Contains", format!("{} items", e.children)));
         if e.size != crate::index::NO_SIZE {

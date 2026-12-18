@@ -29,11 +29,8 @@ fn load(key: &str) -> Option<ColorImage> {
     use windows_sys::Win32::UI::Shell::{SHGetFileInfoW, SHFILEINFOW, SHGFI_ICON, SHGFI_SMALLICON, SHGFI_USEFILEATTRIBUTES};
     use windows_sys::Win32::UI::WindowsAndMessaging::{DestroyIcon, GetIconInfo, ICONINFO};
 
-    let (name, attr) = if key == "<dir>" {
-        ("folder".to_string(), FILE_ATTRIBUTE_DIRECTORY)
-    } else {
-        (format!("file.{key}"), FILE_ATTRIBUTE_NORMAL)
-    };
+    let (name, attr) =
+        if key == "<dir>" { ("folder".to_string(), FILE_ATTRIBUTE_DIRECTORY) } else { (format!("file.{key}"), FILE_ATTRIBUTE_NORMAL) };
     let wide: Vec<u16> = name.encode_utf16().chain([0]).collect();
     unsafe {
         let mut info: SHFILEINFOW = std::mem::zeroed();

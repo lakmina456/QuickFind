@@ -105,7 +105,11 @@ impl Index {
         &self.names[s..s + e.fold_len as usize]
     }
     pub fn extension(&self, e: &Entry) -> &str {
-        if e.is_dir() { "" } else { extension_of(self.name(e)) }
+        if e.is_dir() {
+            ""
+        } else {
+            extension_of(self.name(e))
+        }
     }
     /// Give an entry a new name (the old bytes stay unused in the block).
     pub fn rename(&mut self, i: usize, name: &str) {
@@ -259,9 +263,7 @@ pub fn strip_accent(c: char) -> char {
 const MAGIC: &[u8; 8] = b"QFIX0001";
 
 pub fn cache_path() -> PathBuf {
-    let base = std::env::var_os("LOCALAPPDATA")
-        .map(PathBuf::from)
-        .unwrap_or_else(std::env::temp_dir);
+    let base = std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(std::env::temp_dir);
     base.join("QuickFind").join("index.bin")
 }
 
@@ -322,10 +324,7 @@ pub fn load() -> Option<Index> {
         paths.push(read_str(&mut r)?);
     }
     use rayon::prelude::*;
-    index.dirs = paths
-        .into_par_iter()
-        .map(|p| Dir { fold: fold(&p).into_boxed_str(), path: p.into_boxed_str(), entry: NONE })
-        .collect();
+    index.dirs = paths.into_par_iter().map(|p| Dir { fold: fold(&p).into_boxed_str(), path: p.into_boxed_str(), entry: NONE }).collect();
     let ne = read_u32(&mut r)?;
     index.entries.reserve_exact(ne as usize);
     index.names.reserve(ne as usize * 24);

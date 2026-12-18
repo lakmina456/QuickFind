@@ -61,7 +61,9 @@ unsafe fn apply_hotkey(hwnd: windows_sys::Win32::Foundation::HWND) {
             if RegisterHotKey(hwnd, 1, hk.mods | MOD_NOREPEAT, hk.vk) != 0 {
                 Some(Ok(label))
             } else {
-                Some(Err(format!("{label} is already used by another app, so QuickFind can't use it. Pick another hotkey in Tools > Options.")))
+                Some(Err(format!(
+                    "{label} is already used by another app, so QuickFind can't use it. Pick another hotkey in Tools > Options."
+                )))
             }
         }
     };
@@ -187,7 +189,8 @@ unsafe fn run() {
     wc.hInstance = hinst;
     wc.lpszClassName = class.as_ptr();
     RegisterClassW(&wc);
-    let hwnd = CreateWindowExW(0, class.as_ptr(), class.as_ptr(), 0, 0, 0, 0, 0, HWND_MESSAGE, std::ptr::null_mut(), hinst, std::ptr::null());
+    let hwnd =
+        CreateWindowExW(0, class.as_ptr(), class.as_ptr(), 0, 0, 0, 0, 0, HWND_MESSAGE, std::ptr::null_mut(), hinst, std::ptr::null());
     if hwnd.is_null() {
         return;
     }

@@ -2,7 +2,6 @@
 
 use super::*;
 
-
 impl Query {
     pub fn matches(&self, idx: &Index, e: &Entry) -> bool {
         eval(&self.root, idx, e)
@@ -178,7 +177,6 @@ fn whole_word(hay: &str, needle: &str) -> bool {
     }
     false
 }
-
 
 /// Does the file's text contain `needle` (lower-case)? Reads at most 2 MB; stops when a newer search began.
 fn content_match(idx: &Index, e: &Entry, needle: &str) -> bool {

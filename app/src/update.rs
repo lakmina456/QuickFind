@@ -54,9 +54,19 @@ pub enum Status {
     Checking,
     UpToDate,
     Available(Release),
-    Downloading { release: Release, got: u64, total: u64 },
-    Ready { release: Release, file: PathBuf },
-    Failed { error: String, release: Option<Release> },
+    Downloading {
+        release: Release,
+        got: u64,
+        total: u64,
+    },
+    Ready {
+        release: Release,
+        file: PathBuf,
+    },
+    Failed {
+        error: String,
+        release: Option<Release>,
+    },
 }
 
 impl Status {
@@ -225,12 +235,10 @@ fn latest() -> Result<Option<Release>, String> {
         return Ok(None);
     }
     let assets = v["assets"].as_array().cloned().unwrap_or_default();
-    let pick = |want: &dyn Fn(&str) -> bool| assets.iter().find(|a| a["name"].as_str().is_some_and(|n| want(&n.to_ascii_lowercase()))).cloned();
-    let chosen = if is_installed() {
-        pick(&|n| n.starts_with("quickfind-setup") && n.ends_with(".exe"))
-    } else {
-        pick(&|n| n == "quickfind.exe")
-    };
+    let pick =
+        |want: &dyn Fn(&str) -> bool| assets.iter().find(|a| a["name"].as_str().is_some_and(|n| want(&n.to_ascii_lowercase()))).cloned();
+    let chosen =
+        if is_installed() { pick(&|n| n.starts_with("quickfind-setup") && n.ends_with(".exe")) } else { pick(&|n| n == "quickfind.exe") };
     let mut sums: Option<String> = None;
     let asset = chosen.and_then(|a| {
         let name = a["name"].as_str()?.to_string();
@@ -244,7 +252,9 @@ fn latest() -> Result<Option<Release>, String> {
                 // Older releases: look the file up in a SHA256SUMS.txt asset.
                 let sums_url = pick(&|n| n == "sha256sums.txt")?["browser_download_url"].as_str()?.to_string();
                 let text = sums.get_or_insert_with(|| {
-                    http::get_bytes(&sums_url, "application/octet-stream", 1 << 20).map(|b| String::from_utf8_lossy(&b).into_owned()).unwrap_or_default()
+                    http::get_bytes(&sums_url, "application/octet-stream", 1 << 20)
+                        .map(|b| String::from_utf8_lossy(&b).into_owned())
+                        .unwrap_or_default()
                 });
                 text.lines().find_map(|l| {
                     let (h, f) = l.split_once(char::is_whitespace)?;
@@ -281,12 +291,17 @@ fn tidy_notes(md: &str) -> String {
         }
         let t = l.trim_start();
         let t = t.trim_start_matches('#').trim_start();
-        let t = if let Some(rest) = t.strip_prefix("* ").or_else(|| t.strip_prefix("- ")) { format!("\u{2022} {rest}") } else { t.to_string() };
+        let t =
+            if let Some(rest) = t.strip_prefix("* ").or_else(|| t.strip_prefix("- ")) { format!("\u{2022} {rest}") } else { t.to_string() };
         out.push(t.replace("**", "").replace('`', ""));
     }
     let text = out.join("\n");
     let text = text.trim();
-    if text.is_empty() { "No release notes.".into() } else { text.to_string() }
+    if text.is_empty() {
+        "No release notes.".into()
+    } else {
+        text.to_string()
+    }
 }
 
 fn download_dir() -> PathBuf {
@@ -408,9 +423,8 @@ fn swap_exe(new: &Path) -> Result<(), String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let old = old_exe(&exe);
     let staged = exe.with_extension("exe.new");
-    let denied = |e: std::io::Error| {
-        format!("Cannot replace {} ({e}). Download the new version from the release page instead.", exe.display())
-    };
+    let denied =
+        |e: std::io::Error| format!("Cannot replace {} ({e}). Download the new version from the release page instead.", exe.display());
     // Copy next to the program first (the temp folder may be on another drive).
     std::fs::copy(new, &staged).map_err(denied)?;
     let _ = std::fs::remove_file(&old);
@@ -524,7 +538,8 @@ mod http {
             if uc.nScheme != WINHTTP_INTERNET_SCHEME_HTTPS {
                 return Err("Updates are only fetched over HTTPS".into());
             }
-            let host: Vec<u16> = std::slice::from_raw_parts(uc.lpszHostName, uc.dwHostNameLength as usize).iter().copied().chain([0]).collect();
+            let host: Vec<u16> =
+                std::slice::from_raw_parts(uc.lpszHostName, uc.dwHostNameLength as usize).iter().copied().chain([0]).collect();
             let path_len = (uc.dwUrlPathLength + uc.dwExtraInfoLength) as usize;
             let path: Vec<u16> = if path_len == 0 {
                 wide("/")
@@ -533,7 +548,8 @@ mod http {
             };
 
             let agent = wide(&format!("QuickFind-Updater/{}", super::CURRENT));
-            let mut session = Handle(WinHttpOpen(agent.as_ptr(), WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, std::ptr::null(), std::ptr::null(), 0));
+            let mut session =
+                Handle(WinHttpOpen(agent.as_ptr(), WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, std::ptr::null(), std::ptr::null(), 0));
             if session.0.is_null() {
                 session = Handle(WinHttpOpen(agent.as_ptr(), WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, std::ptr::null(), std::ptr::null(), 0));
             }
@@ -551,17 +567,34 @@ mod http {
                 return Err(last_error());
             }
             let verb = wide("GET");
-            let req = Handle(WinHttpOpenRequest(connect.0, verb.as_ptr(), path.as_ptr(), std::ptr::null(), std::ptr::null(), std::ptr::null(), WINHTTP_FLAG_SECURE));
+            let req = Handle(WinHttpOpenRequest(
+                connect.0,
+                verb.as_ptr(),
+                path.as_ptr(),
+                std::ptr::null(),
+                std::ptr::null(),
+                std::ptr::null(),
+                WINHTTP_FLAG_SECURE,
+            ));
             if req.0.is_null() {
                 return Err(last_error());
             }
             let headers = wide(&format!("Accept: {accept}\r\nX-GitHub-Api-Version: 2022-11-28\r\n"));
-            if WinHttpSendRequest(req.0, headers.as_ptr(), u32::MAX, std::ptr::null(), 0, 0, 0) == 0 || WinHttpReceiveResponse(req.0, std::ptr::null_mut()) == 0 {
+            if WinHttpSendRequest(req.0, headers.as_ptr(), u32::MAX, std::ptr::null(), 0, 0, 0) == 0
+                || WinHttpReceiveResponse(req.0, std::ptr::null_mut()) == 0
+            {
                 return Err(last_error());
             }
             let mut code: u32 = 0;
             let mut len = 4u32;
-            WinHttpQueryHeaders(req.0, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, std::ptr::null(), &mut code as *mut u32 as *mut c_void, &mut len, std::ptr::null_mut());
+            WinHttpQueryHeaders(
+                req.0,
+                WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
+                std::ptr::null(),
+                &mut code as *mut u32 as *mut c_void,
+                &mut len,
+                std::ptr::null_mut(),
+            );
             match code {
                 200 => {}
                 403 | 429 => return Err("GitHub is limiting requests right now; try again later".into()),

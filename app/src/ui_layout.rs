@@ -23,14 +23,20 @@ impl App {
         let loaded = self.index.read().unwrap().ready;
         let q = self.query.trim();
         if running && indexed == 0 {
-            return Some(("Indexing your drives".into(), "QuickFind is building a fast local catalog. Search will light up as soon as the first pass finishes.".into()));
+            return Some((
+                "Indexing your drives".into(),
+                "QuickFind is building a fast local catalog. Search will light up as soon as the first pass finishes.".into(),
+            ));
         }
         if !loaded && indexed == 0 {
             return Some(("Loading index".into(), "Reading the cached catalog from disk\u{2026}".into()));
         }
         if indexed > 0 {
             return Some(if self.opts.regex && !q.is_empty() && self.error.is_some() {
-                ("That regular expression isn't valid".into(), "Check for an unclosed bracket or group, or turn off .* to search for the text literally.".into())
+                (
+                    "That regular expression isn't valid".into(),
+                    "Check for an unclosed bracket or group, or turn off .* to search for the text literally.".into(),
+                )
             } else if !q.is_empty() {
                 (format!("No matches for \u{201c}{q}\u{201d}"), "Try fewer characters, or turn on Path to match folder names too.".into())
             } else {
@@ -48,15 +54,14 @@ impl App {
         if !self.progress.running.load(Ordering::Relaxed) {
             self.prev_total = self.indexed_count();
         }
-        egui::TopBottomPanel::top("title")
-            .exact_height(44.0)
-            .show_separator_line(false)
-            .frame(egui::Frame::new().fill(pal.panel))
-            .show(ctx, |ui| {
+        egui::TopBottomPanel::top("title").exact_height(44.0).show_separator_line(false).frame(egui::Frame::new().fill(pal.panel)).show(
+            ctx,
+            |ui| {
                 self.title_bar(ui, ctx);
                 let r = ui.max_rect();
                 ui.painter().hline(r.x_range(), r.bottom() - 0.5, Stroke::new(1.0_f32, pal.line));
-            });
+            },
+        );
         if self.status_bar {
             egui::TopBottomPanel::bottom("status")
                 .exact_height(34.0)
@@ -77,76 +82,81 @@ impl App {
 
         let mut actions = Vec::new();
         let terms = self.highlight_terms();
-        egui::CentralPanel::default().frame(egui::Frame::new().fill(pal.bg).inner_margin(Margin { left: 8, right: 20, top: 16, bottom: 16 })).show(ctx, |ui| {
-            self.tab_bar(ui, &pal);
-            ui.add_space(12.0);
-            self.search_card(ui, ctx);
-            ui.add_space(8.0);
-            self.pills_row(ui);
-            ui.add_space(12.0);
-            let rect = ui.available_rect_before_wrap();
-            let (insp_w, gap) = if self.settings.preview { (340.0, 12.0) } else { (0.0, 0.0) };
-            let left = Rect::from_min_max(rect.min, pos2(rect.max.x - insp_w - gap, rect.max.y));
-            let right = Rect::from_min_max(pos2(rect.max.x - insp_w, rect.min.y), rect.max);
-            let overlay = self.overlay();
+        egui::CentralPanel::default()
+            .frame(egui::Frame::new().fill(pal.bg).inner_margin(Margin { left: 8, right: 20, top: 16, bottom: 16 }))
+            .show(ctx, |ui| {
+                self.tab_bar(ui, &pal);
+                ui.add_space(12.0);
+                self.search_card(ui, ctx);
+                ui.add_space(8.0);
+                self.pills_row(ui);
+                ui.add_space(12.0);
+                let rect = ui.available_rect_before_wrap();
+                let (insp_w, gap) = if self.settings.preview { (340.0, 12.0) } else { (0.0, 0.0) };
+                let left = Rect::from_min_max(rect.min, pos2(rect.max.x - insp_w - gap, rect.max.y));
+                let right = Rect::from_min_max(pos2(rect.max.x - insp_w, rect.min.y), rect.max);
+                let overlay = self.overlay();
 
-            ui.allocate_new_ui(UiBuilder::new().max_rect(left), |ui| {
-                let card = widgets::card(&pal, 16).show(ui, |ui| {
-                    ui.set_min_size(left.size() - vec2(2.0, 2.0));
-                    ui.set_max_size(left.size() - vec2(2.0, 2.0));
-                    if let Some((title, message)) = &overlay {
-                        ui.vertical_centered(|ui| {
-                            ui.add_space((left.height() * 0.5 - 130.0).max(20.0));
-                            let (r, _) = ui.allocate_exact_size(vec2(48.0, 48.0), egui::Sense::hover());
-                            ui.painter().rect_filled(r, 14.0, pal.accent_soft);
-                            ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, "\u{E721}", theme::icons(20.0), pal.accent);
-                            ui.add_space(16.0);
-                            ui.label(RichText::new(title).font(theme::semibold(20.0)).color(pal.text));
-                            ui.add_space(10.0);
-                            ui.add_sized(vec2(440.0_f32.min(left.width() - 40.0), 44.0), egui::Label::new(RichText::new(message).font(theme::regular(13.5)).color(pal.dim)).wrap());
-                            ui.add_space(14.0);
-                            if widgets::action(ui, &pal, "Clear search and filters", None).clicked() {
-                                self.query.clear();
-                                self.filter = 0;
-                                self.size_f = 0;
-                                self.date_f = 0;
-                                self.location = None;
-                                self.settings.content_search = false;
-                            }
-                        });
-                    } else {
-                        let idx = self.index.read().unwrap();
-                        let ids: &[u32] = if self.ids_epoch == idx.epoch { &self.ids } else { &[] };
-                        let inner = ui.max_rect();
-                        ui.set_clip_rect(ui.clip_rect().intersect(inner));
-                        let view = TableView {
-                            index: &idx,
-                            ids,
-                            selected: &self.selected,
-                            sort: self.sort,
-                            ascending: self.ascending,
-                            columns: self.columns,
-                            scroll_to: self.scroll_to.take(),
-                            pal,
-                            row_h: if self.settings.compact { 34.0 } else { 48.0 },
-                            terms: &terms,
-                            icons: &self.icons,
-                        };
-                        view.show(ui, &mut actions);
-                    }
-                });
-                let _ = card;
-            });
-            if self.settings.preview {
-                ui.allocate_new_ui(UiBuilder::new().max_rect(right), |ui| {
-                    widgets::card(&pal, 16).inner_margin(Margin::symmetric(18, 16)).show(ui, |ui| {
-                        ui.set_min_size(right.size() - vec2(38.0, 34.0));
-                        ui.set_max_size(right.size() - vec2(38.0, 34.0));
-                        self.inspector(ui);
+                ui.allocate_new_ui(UiBuilder::new().max_rect(left), |ui| {
+                    let card = widgets::card(&pal, 16).show(ui, |ui| {
+                        ui.set_min_size(left.size() - vec2(2.0, 2.0));
+                        ui.set_max_size(left.size() - vec2(2.0, 2.0));
+                        if let Some((title, message)) = &overlay {
+                            ui.vertical_centered(|ui| {
+                                ui.add_space((left.height() * 0.5 - 130.0).max(20.0));
+                                let (r, _) = ui.allocate_exact_size(vec2(48.0, 48.0), egui::Sense::hover());
+                                ui.painter().rect_filled(r, 14.0, pal.accent_soft);
+                                ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, "\u{E721}", theme::icons(20.0), pal.accent);
+                                ui.add_space(16.0);
+                                ui.label(RichText::new(title).font(theme::semibold(20.0)).color(pal.text));
+                                ui.add_space(10.0);
+                                ui.add_sized(
+                                    vec2(440.0_f32.min(left.width() - 40.0), 44.0),
+                                    egui::Label::new(RichText::new(message).font(theme::regular(13.5)).color(pal.dim)).wrap(),
+                                );
+                                ui.add_space(14.0);
+                                if widgets::action(ui, &pal, "Clear search and filters", None).clicked() {
+                                    self.query.clear();
+                                    self.filter = 0;
+                                    self.size_f = 0;
+                                    self.date_f = 0;
+                                    self.location = None;
+                                    self.settings.content_search = false;
+                                }
+                            });
+                        } else {
+                            let idx = self.index.read().unwrap();
+                            let ids: &[u32] = if self.ids_epoch == idx.epoch { &self.ids } else { &[] };
+                            let inner = ui.max_rect();
+                            ui.set_clip_rect(ui.clip_rect().intersect(inner));
+                            let view = TableView {
+                                index: &idx,
+                                ids,
+                                selected: &self.selected,
+                                sort: self.sort,
+                                ascending: self.ascending,
+                                columns: self.columns,
+                                scroll_to: self.scroll_to.take(),
+                                pal,
+                                row_h: if self.settings.compact { 34.0 } else { 48.0 },
+                                terms: &terms,
+                                icons: &self.icons,
+                            };
+                            view.show(ui, &mut actions);
+                        }
                     });
+                    let _ = card;
                 });
-            }
-        });
+                if self.settings.preview {
+                    ui.allocate_new_ui(UiBuilder::new().max_rect(right), |ui| {
+                        widgets::card(&pal, 16).inner_margin(Margin::symmetric(18, 16)).show(ui, |ui| {
+                            ui.set_min_size(right.size() - vec2(38.0, 34.0));
+                            ui.set_max_size(right.size() - vec2(38.0, 34.0));
+                            self.inspector(ui);
+                        });
+                    });
+                }
+            });
         for a in actions {
             self.apply(ctx, a);
         }

@@ -46,7 +46,8 @@ impl App {
                     });
                     changed |= ui.checkbox(&mut self.settings.preview, "Show preview pane").changed();
                     changed |= ui.checkbox(&mut self.status_bar, "Show status bar").changed();
-                    changed |= ui.checkbox(&mut self.settings.background, "Closing the window minimizes it (the hotkey brings it back)").changed();
+                    changed |=
+                        ui.checkbox(&mut self.settings.background, "Closing the window minimizes it (the hotkey brings it back)").changed();
                     ui.add_space(8.0);
                     ui.label(RichText::new("Global hotkey").strong());
                     changed |= self.hotkey_options(ui, pal);
@@ -61,7 +62,14 @@ impl App {
                             check_now = true;
                         }
                     });
-                    ui.label(RichText::new(format!("Version {}. Only the latest release number is requested from GitHub; nothing about you or your files is sent.", crate::update::CURRENT)).size(12.0).color(pal.dim));
+                    ui.label(
+                        RichText::new(format!(
+                            "Version {}. Only the latest release number is requested from GitHub; nothing about you or your files is sent.",
+                            crate::update::CURRENT
+                        ))
+                        .size(12.0)
+                        .color(pal.dim),
+                    );
                     ui.add_space(8.0);
                     ui.label(RichText::new("Search defaults").strong());
                     let o = &mut self.opts;
@@ -191,7 +199,11 @@ impl App {
 
     fn batch_window(&mut self, ctx: &egui::Context) {
         let Some(mut b) = self.batch.take() else { return };
-        let names: Vec<String> = b.paths.iter().map(|p| std::path::Path::new(p).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()).collect();
+        let names: Vec<String> = b
+            .paths
+            .iter()
+            .map(|p| std::path::Path::new(p).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default())
+            .collect();
         let (mut apply, mut cancel) = (false, ctx.input(|i| i.key_pressed(egui::Key::Escape)));
         let pal = theme::get(ctx);
         egui::Window::new("Batch Rename").collapsible(false).resizable(false).anchor(Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| {

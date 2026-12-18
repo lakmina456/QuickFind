@@ -73,7 +73,10 @@ impl App {
                 ui.add_space(6.0);
                 ui.add_sized(
                     vec2(240.0, 40.0),
-                    egui::Label::new(RichText::new("Pick a result to see its preview, size, and location.").font(theme::regular(12.5)).color(pal.dim)).wrap(),
+                    egui::Label::new(
+                        RichText::new("Pick a result to see its preview, size, and location.").font(theme::regular(12.5)).color(pal.dim),
+                    )
+                    .wrap(),
                 );
             });
             return;
@@ -117,7 +120,13 @@ impl App {
                                 });
                             }
                             PdfState::Failed => {
-                                ui.add(egui::Label::new(RichText::new("Could not preview this PDF. It may be password-protected or damaged.").color(pal.dim)).wrap());
+                                ui.add(
+                                    egui::Label::new(
+                                        RichText::new("Could not preview this PDF. It may be password-protected or damaged.")
+                                            .color(pal.dim),
+                                    )
+                                    .wrap(),
+                                );
                             }
                         }
                     });
@@ -193,9 +202,15 @@ impl App {
             }
         });
         let q = self.palette_query.trim().to_lowercase();
-        let hits: Vec<usize> = COMMANDS.iter().enumerate().filter(|(_, c)| q.is_empty() || c.0.to_lowercase().contains(&q)).map(|(i, _)| i).collect();
+        let hits: Vec<usize> =
+            COMMANDS.iter().enumerate().filter(|(_, c)| q.is_empty() || c.0.to_lowercase().contains(&q)).map(|(i, _)| i).collect();
         let (down, up, enter, esc) = ctx.input(|i| {
-            (i.key_pressed(egui::Key::ArrowDown), i.key_pressed(egui::Key::ArrowUp), i.key_pressed(egui::Key::Enter), i.key_pressed(egui::Key::Escape))
+            (
+                i.key_pressed(egui::Key::ArrowDown),
+                i.key_pressed(egui::Key::ArrowUp),
+                i.key_pressed(egui::Key::Enter),
+                i.key_pressed(egui::Key::Escape),
+            )
         });
         if down && !hits.is_empty() {
             self.palette_idx = (self.palette_idx + 1).min(hits.len() - 1);
@@ -242,8 +257,20 @@ impl App {
                                 if n == self.palette_idx || resp.hovered() {
                                     ui.painter().rect_filled(rect, 8.0, pal.sel);
                                 }
-                                ui.painter().text(pos2(rect.left() + 8.0, rect.center().y), Align2::LEFT_CENTER, title, theme::regular(13.5), pal.text);
-                                ui.painter().text(pos2(rect.right() - 8.0, rect.center().y), Align2::RIGHT_CENTER, hint, theme::regular(11.0), pal.dim);
+                                ui.painter().text(
+                                    pos2(rect.left() + 8.0, rect.center().y),
+                                    Align2::LEFT_CENTER,
+                                    title,
+                                    theme::regular(13.5),
+                                    pal.text,
+                                );
+                                ui.painter().text(
+                                    pos2(rect.right() - 8.0, rect.center().y),
+                                    Align2::RIGHT_CENTER,
+                                    hint,
+                                    theme::regular(11.0),
+                                    pal.dim,
+                                );
                                 if resp.clicked() {
                                     run = Some(i);
                                 }

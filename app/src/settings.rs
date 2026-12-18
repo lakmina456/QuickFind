@@ -154,12 +154,7 @@ impl Settings {
 
     /// Hand the indexing rules to the scanner.
     pub fn apply_rules(&self) {
-        let exclude = self
-            .exclude
-            .lines()
-            .map(|l| l.trim().trim_end_matches('\\').to_lowercase())
-            .filter(|l| !l.is_empty())
-            .collect();
+        let exclude = self.exclude.lines().map(|l| l.trim().trim_end_matches('\\').to_lowercase()).filter(|l| !l.is_empty()).collect();
         scan::set_rules(Rules {
             exclude,
             hide_hidden: self.hide_hidden,

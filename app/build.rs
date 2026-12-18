@@ -18,16 +18,11 @@ fn main() {
 
     let mut file = ResourceFile::new();
     // Icon 1 is what Explorer / Start Menu show for the .exe.
-    file.insert_icon(NonZeroU16::MIN, LanguageId::NEUTRAL, &icon)
-        .expect("insert app icon");
+    file.insert_icon(NonZeroU16::MIN, LanguageId::NEUTRAL, &icon).expect("insert app icon");
 
     let ver = std::env::var("CARGO_PKG_VERSION").unwrap_or_else(|_| "0.1.0".into());
-    let parts: Vec<u16> = ver
-        .split(|c: char| !c.is_ascii_digit())
-        .filter(|s| !s.is_empty())
-        .take(4)
-        .filter_map(|s| s.parse().ok())
-        .collect();
+    let parts: Vec<u16> =
+        ver.split(|c: char| !c.is_ascii_digit()).filter(|s| !s.is_empty()).take(4).filter_map(|s| s.parse().ok()).collect();
     let (a, b, c, d) = (
         parts.first().copied().unwrap_or(0),
         parts.get(1).copied().unwrap_or(0),

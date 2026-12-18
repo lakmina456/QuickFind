@@ -101,18 +101,24 @@ impl App {
                             }
                         });
                     }
-                    Status::Available(r) | Status::Failed { release: Some(r), .. } | Status::Downloading { release: r, .. } | Status::Ready { release: r, .. } => {
+                    Status::Available(r)
+                    | Status::Failed { release: Some(r), .. }
+                    | Status::Downloading { release: r, .. }
+                    | Status::Ready { release: r, .. } => {
                         ui.label(title(format!("QuickFind {} is available", r.version)));
                         ui.add_space(2.0);
                         let when = if r.date.is_empty() { String::new() } else { format!("  \u{b7}  released {}", r.date) };
                         ui.label(dim(format!("You have {CURRENT}{when}")));
                         ui.add_space(10.0);
-                        egui::Frame::new().fill(pal.bg).stroke(Stroke::new(1.0_f32, pal.line)).corner_radius(10).inner_margin(12).show(ui, |ui| {
-                            ui.set_width(ui.available_width());
-                            egui::ScrollArea::vertical().max_height(200.0).show(ui, |ui| {
-                                ui.label(egui::RichText::new(&r.notes).font(theme::regular(13.0)).color(pal.text));
-                            });
-                        });
+                        egui::Frame::new().fill(pal.bg).stroke(Stroke::new(1.0_f32, pal.line)).corner_radius(10).inner_margin(12).show(
+                            ui,
+                            |ui| {
+                                ui.set_width(ui.available_width());
+                                egui::ScrollArea::vertical().max_height(200.0).show(ui, |ui| {
+                                    ui.label(egui::RichText::new(&r.notes).font(theme::regular(13.0)).color(pal.text));
+                                });
+                            },
+                        );
                         ui.add_space(12.0);
                         if let Status::Failed { error, .. } = &st {
                             ui.label(egui::RichText::new(error).font(theme::regular(12.5)).color(pal.danger));

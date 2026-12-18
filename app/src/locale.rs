@@ -17,12 +17,7 @@ pub struct Formats {
 
 impl Default for Formats {
     fn default() -> Self {
-        Formats {
-            datetime: "%d/%m/%Y %H:%M".into(),
-            thousands_sep: ",".into(),
-            decimal_sep: ".".into(),
-            grouping: vec![3],
-        }
+        Formats { datetime: "%d/%m/%Y %H:%M".into(), thousands_sep: ",".into(), decimal_sep: ".".into(), grouping: vec![3] }
     }
 }
 
