@@ -48,4 +48,5 @@ Keys
   Ctrl+Enter show in folder   Ctrl+Shift+Enter run as admin
   Ctrl+T new tab   Ctrl+W close tab   Ctrl+D bookmark   Ctrl+K palette
   Ctrl+1 to Ctrl+9 open saved searches (pinned first)
+  Ctrl+Z undoes the last rename or move (when the list has focus)
   Double-click the Name or Location header to fit the columns.";

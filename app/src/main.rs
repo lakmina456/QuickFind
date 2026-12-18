@@ -25,6 +25,7 @@ mod table;
 mod theme;
 mod tray;
 mod ui;
+mod undo;
 mod update;
 mod watch;
 mod widgets;

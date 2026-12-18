@@ -79,12 +79,21 @@ pub fn rename(path: &str, new_name: &str) -> Result<(), String> {
     }
     let p = std::path::Path::new(path);
     let Some(parent) = p.parent() else { return Err("Cannot rename a drive".into()) };
-    std::fs::rename(p, parent.join(new_name)).map_err(|e| format!("Rename failed: {e}"))
+    let target = parent.join(new_name);
+    // Windows' rename replaces an existing file; never do that. A change of case only is fine.
+    let same = p.file_name().is_some_and(|n| n.to_string_lossy().to_lowercase() == new_name.to_lowercase());
+    if target.exists() && !same {
+        return Err(format!("\"{new_name}\" already exists there"));
+    }
+    std::fs::rename(p, &target).map_err(|e| format!("Rename failed: {e}"))?;
+    crate::undo::record(crate::undo::Kind::Rename, vec![(p.to_path_buf(), target)]);
+    Ok(())
 }
 
 /// Copy or move files and folders into `dest`; never overwrites (adds " - copy"). Returns a summary.
 pub fn transfer(paths: &[String], dest: &std::path::Path, mv: bool) -> String {
     let (mut ok, mut failed) = (0, 0);
+    let mut moved = Vec::new();
     for p in paths {
         let src = std::path::Path::new(p);
         let Some(name) = src.file_name() else { continue };
@@ -101,10 +110,16 @@ pub fn transfer(paths: &[String], dest: &std::path::Path, mv: bool) -> String {
             copy_all(src, &target)
         };
         if done.is_ok() {
-            ok += 1
+            ok += 1;
+            if mv {
+                moved.push((src.to_path_buf(), target));
+            }
         } else {
             failed += 1
         }
+    }
+    if mv {
+        crate::undo::record(crate::undo::Kind::Move, moved);
     }
     let verb = if mv { "Moved" } else { "Copied" };
     if failed == 0 {
@@ -114,7 +129,7 @@ pub fn transfer(paths: &[String], dest: &std::path::Path, mv: bool) -> String {
     }
 }
 
-fn copy_all(src: &std::path::Path, dst: &std::path::Path) -> std::io::Result<()> {
+pub(crate) fn copy_all(src: &std::path::Path, dst: &std::path::Path) -> std::io::Result<()> {
     if src.is_dir() {
         std::fs::create_dir_all(dst)?;
         for e in std::fs::read_dir(src)? {
@@ -127,7 +142,7 @@ fn copy_all(src: &std::path::Path, dst: &std::path::Path) -> std::io::Result<()>
     }
 }
 
-fn remove_all(p: &std::path::Path) -> std::io::Result<()> {
+pub(crate) fn remove_all(p: &std::path::Path) -> std::io::Result<()> {
     if p.is_dir() {
         std::fs::remove_dir_all(p)
     } else {
@@ -135,23 +150,82 @@ fn remove_all(p: &std::path::Path) -> std::io::Result<()> {
     }
 }
 
-/// Zip files and folders into `zip_path` (uses the system's Compress-Archive). Returns a summary.
+/// Zip files and folders into `zip_path`, in-process (Deflate). Folders keep their own name as the
+/// top folder in the archive. Written to a temporary file first, so a failed zip leaves nothing
+/// half-written behind. Returns a summary.
 pub fn zip(paths: &[String], zip_path: &std::path::Path) -> String {
-    let quote = |s: &str| format!("'{}'", s.replace('\'', "''"));
-    let list = paths.iter().map(|p| quote(p)).collect::<Vec<_>>().join(",");
-    let script = format!("Compress-Archive -Force -LiteralPath {list} -DestinationPath {}", quote(&zip_path.to_string_lossy()));
-    let mut cmd = std::process::Command::new("powershell");
-    cmd.args(["-NoProfile", "-NonInteractive", "-Command", &script]);
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        cmd.creation_flags(0x0800_0000); // no console window
-    }
-    match cmd.output() {
-        Ok(o) if o.status.success() => format!("Zipped {} item(s)", paths.len()),
-        Ok(_) => "Zip failed".to_string(),
+    match zip_inner(paths, zip_path) {
+        Ok(n) => format!("Zipped {} item(s), {n} file(s)", paths.len()),
         Err(e) => format!("Zip failed: {e}"),
     }
+}
+
+fn zip_inner(paths: &[String], zip_path: &std::path::Path) -> Result<usize, String> {
+    use std::path::Path;
+    use zip::write::SimpleFileOptions;
+    let part = zip_path.with_extension("zip.part");
+    let file = std::fs::File::create(&part).map_err(|e| format!("cannot create {}: {e}", part.display()))?;
+    let mut w = zip::ZipWriter::new(std::io::BufWriter::new(file));
+    let base = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+    let skip = [zip_path.to_path_buf(), part.clone()];
+    let mut files = 0usize;
+
+    fn options(base: SimpleFileOptions, meta: &std::fs::Metadata) -> SimpleFileOptions {
+        let mut o = base.large_file(meta.len() >= 0xFFFF_FFFF);
+        if let Ok(t) = meta.modified() {
+            use chrono::{Datelike, Timelike};
+            let t: chrono::DateTime<chrono::Local> = t.into();
+            if let Ok(d) = zip::DateTime::from_date_and_time(
+                t.year().clamp(1980, 2107) as u16,
+                t.month() as u8,
+                t.day() as u8,
+                t.hour() as u8,
+                t.minute() as u8,
+                t.second() as u8,
+            ) {
+                o = o.last_modified_time(d);
+            }
+        }
+        o
+    }
+
+    let result = (|| -> Result<(), String> {
+        let mut stack: Vec<(std::path::PathBuf, String)> = Vec::new();
+        for p in paths {
+            let p = Path::new(p);
+            let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).ok_or_else(|| format!("{} has no name", p.display()))?;
+            stack.push((p.to_path_buf(), name));
+        }
+        while let Some((path, name)) = stack.pop() {
+            if skip.iter().any(|s| s == &path) {
+                continue;
+            }
+            let meta = std::fs::symlink_metadata(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+            if meta.is_dir() {
+                w.add_directory(format!("{name}/"), options(base, &meta)).map_err(|e| e.to_string())?;
+                let mut children: Vec<_> = std::fs::read_dir(&path).map_err(|e| format!("{}: {e}", path.display()))?.flatten().collect();
+                children.sort_by_key(|c| std::cmp::Reverse(c.file_name()));
+                for c in children {
+                    stack.push((c.path(), format!("{name}/{}", c.file_name().to_string_lossy())));
+                }
+            } else if meta.is_file() {
+                w.start_file(name.as_str(), options(base, &meta)).map_err(|e| e.to_string())?;
+                let mut f = std::fs::File::open(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+                std::io::copy(&mut f, &mut w).map_err(|e| format!("{}: {e}", path.display()))?;
+                files += 1;
+            }
+            // Links and other special entries are left out.
+        }
+        w.finish().map_err(|e| e.to_string())?;
+        Ok(())
+    })();
+    if let Err(e) = result {
+        let _ = std::fs::remove_file(&part);
+        return Err(e);
+    }
+    let _ = std::fs::remove_file(zip_path);
+    std::fs::rename(&part, zip_path).map_err(|e| format!("cannot save {}: {e}", zip_path.display()))?;
+    Ok(files)
 }
 
 /// New names for a batch rename: replace `find` with `with` (blank find keeps the name), then
@@ -177,13 +251,18 @@ pub fn batch_names(names: &[String], find: &str, with: &str, number: bool) -> Ve
 /// Rename every path to the matching new name (same folder). Returns a summary.
 pub fn batch_rename(paths: &[String], new_names: &[String]) -> String {
     let (mut ok, mut failed) = (0, 0);
+    let mut done = Vec::new();
     for (p, n) in paths.iter().zip(new_names) {
         if rename(p, n).is_ok() {
-            ok += 1
+            ok += 1;
+            if let Some(op) = crate::undo::take() {
+                done.extend(op.pairs);
+            }
         } else {
             failed += 1
         }
     }
+    crate::undo::record(crate::undo::Kind::Rename, done);
     if failed == 0 {
         format!("Renamed {ok} item(s)")
     } else {

@@ -24,6 +24,15 @@ impl App {
                 }
             });
             ui.menu_button("Edit", |ui| {
+                let undo = crate::undo::label();
+                if ui
+                    .add_enabled(undo.is_some(), egui::Button::new(undo.unwrap_or_else(|| "Undo".into())).shortcut_text("Ctrl+Z"))
+                    .clicked()
+                {
+                    self.undo_last();
+                    ui.close_menu();
+                }
+                ui.separator();
                 if ui.add(egui::Button::new("Copy full path").shortcut_text("Ctrl+C")).clicked() {
                     ctx.copy_text(self.selected_paths().join("\r\n"));
                     ui.close_menu();

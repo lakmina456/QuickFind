@@ -357,6 +357,15 @@ impl App {
         });
     }
 
+    /// Undo the last rename or move (on a worker thread; a cross-drive move can take a while).
+    fn undo_last(&mut self) {
+        let tx = self.task_tx.clone();
+        self.message = Some(("Undoing...".into(), Instant::now()));
+        std::thread::spawn(move || {
+            let _ = tx.send(crate::undo::undo());
+        });
+    }
+
     fn remember_query(&mut self) {
         let q = self.query.clone();
         crate::history::push(&mut self.history, &q, self.settings.history);
@@ -689,6 +698,10 @@ impl App {
             )
         });
         let enter = enter && !admin_open && !show_folder;
+        // Ctrl+Z undoes the last rename or move, unless the search box is being edited (it has its own undo).
+        if !typing && crate::undo::label().is_some() && ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, Key::Z)) {
+            self.undo_last();
+        }
         // Ctrl+1..Ctrl+9 open the saved searches in sidebar order (pinned first).
         let numbered = ctx.input_mut(|i| {
             [Key::Num1, Key::Num2, Key::Num3, Key::Num4, Key::Num5, Key::Num6, Key::Num7, Key::Num8, Key::Num9]
