@@ -665,6 +665,16 @@ impl App {
                 };
                 self.message = Some((msg, Instant::now()));
             }
+            RowAction::DragOut(id) => {
+                if !self.selected.contains(&id) {
+                    self.selected.clear();
+                    self.selected.insert(id);
+                }
+                let paths = self.selected_paths();
+                if let Err(e) = crate::actions::drag_out(&paths) {
+                    self.message = Some((e, Instant::now()));
+                }
+            }
             RowAction::Zip(id) => self.zip_selection(id),
             RowAction::BatchRename(id) => {
                 let paths = if self.selected.contains(&id) { self.selected_paths() } else { vec![self.entry_text(id, 0)] };

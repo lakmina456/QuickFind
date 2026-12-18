@@ -80,6 +80,7 @@ QuickFind is the opposite:
 
 **Search**
 - Instant search-as-you-type over every file and folder on your fixed drives
+- Close spellings when a search finds almost nothing, and files you open often ranked first
 - Operators `space` (AND), `|` (OR), `!` (NOT), `< >` grouping, `"exact phrase"`, and `*` / `?` wildcards
 - Match case, whole word, full path, diacritics and **regular expressions**, each one toggle away
 - Functions such as `ext:`, `size:`, `dm:` (date modified), `dc:`, `infolder:`, `len:`, `attrib:`, `empty:` and `dupe:`
@@ -97,7 +98,9 @@ QuickFind is the opposite:
 - Sort by any column, show or hide columns, comfortable or compact rows
 
 **Native Windows integration**
-- **System tray** with a global hotkey: `Ctrl+Alt+Space` summons it from anywhere
+- **System tray** with a global hotkey: `Ctrl+Alt+Space` opens a compact search box from anywhere
+- **Drag results** straight into Explorer, Outlook, Teams or any app that takes files
+- Works with Narrator, NVDA and other screen readers, with a visible keyboard focus ring
 - Can keep running in the background when you close the window
 - Real file-type icons from the shell
 - Per-drive switches, exclude folders, and skip hidden, system or junk files (Temp, caches, `node_modules`, `.git`)

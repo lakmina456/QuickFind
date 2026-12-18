@@ -42,6 +42,8 @@ pub enum RowAction {
     Delete(u32),
     Zip(u32),
     CopyFiles(u32),
+    /// The row was dragged: start a drag of it (or of the selection it belongs to) to other apps.
+    DragOut(u32),
     BatchRename(u32),
     CopyTo(u32),
     MoveTo(u32),
@@ -118,7 +120,7 @@ impl<'a> TableView<'a> {
         let mut table = TableBuilder::new(ui)
             .striped(false)
             .resizable(true)
-            .sense(Sense::click())
+            .sense(Sense::click_and_drag())
             .cell_layout(Layout::left_to_right(Align::Center))
             .min_scrolled_height(0.0)
             .auto_shrink([false, false])
@@ -194,7 +196,9 @@ impl<'a> TableView<'a> {
                         let band = resp.rect.shrink2(Vec2::new(4.0, 1.0));
                         ui_focus(&resp, band, self.pal.accent);
                     }
-                    if resp.double_clicked() {
+                    if resp.drag_started_by(egui::PointerButton::Primary) {
+                        actions.push(RowAction::DragOut(id));
+                    } else if resp.double_clicked() {
                         actions.push(RowAction::Open(id));
                     } else if resp.clicked() || resp.secondary_clicked() {
                         let m = resp.ctx.input(|i| i.modifiers);

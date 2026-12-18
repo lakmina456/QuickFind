@@ -270,8 +270,53 @@ pub fn batch_rename(paths: &[String], new_names: &[String]) -> String {
     }
 }
 
+/// Drag files out of QuickFind into Explorer, Outlook, Teams or any app that takes dropped files.
+/// The shell builds the data (CF_HDROP and its own formats) and the drag image, exactly as when
+/// dragging from Explorer. Blocks until the drop ends, as Windows drags do.
+#[cfg(windows)]
+pub fn drag_out(paths: &[String]) -> Result<(), String> {
+    use windows::core::HSTRING;
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::System::Com::IDataObject;
+    use windows::Win32::System::Ole::{IDropSource, DROPEFFECT_COPY, DROPEFFECT_LINK, DROPEFFECT_MOVE};
+    use windows::Win32::UI::Shell::Common::ITEMIDLIST;
+    use windows::Win32::UI::Shell::{
+        BHID_DataObject, ILFree, IShellItemArray, SHCreateShellItemArrayFromIDLists, SHDoDragDrop, SHParseDisplayName,
+    };
+    unsafe {
+        let mut pidls: Vec<*mut ITEMIDLIST> = Vec::new();
+        for p in paths.iter().take(2_000) {
+            let mut pidl: *mut ITEMIDLIST = std::ptr::null_mut();
+            if SHParseDisplayName(&HSTRING::from(p.as_str()), None, &mut pidl, 0, None).is_ok() && !pidl.is_null() {
+                pidls.push(pidl);
+            }
+        }
+        if pidls.is_empty() {
+            return Err("Those files are no longer there".into());
+        }
+        let list: Vec<*const ITEMIDLIST> = pidls.iter().map(|p| *p as *const ITEMIDLIST).collect();
+        let result = (|| -> windows::core::Result<()> {
+            let items: IShellItemArray = SHCreateShellItemArrayFromIDLists(&list)?;
+            let data: IDataObject = items.BindToHandler(None, &BHID_DataObject)?;
+            let hwnd = HWND(windows_sys::Win32::UI::Input::KeyboardAndMouse::GetActiveWindow() as _);
+            SHDoDragDrop(hwnd, &data, None::<&IDropSource>, DROPEFFECT_COPY | DROPEFFECT_MOVE | DROPEFFECT_LINK)?;
+            Ok(())
+        })();
+        for p in pidls {
+            ILFree(Some(p));
+        }
+        result.map_err(|e| e.message().to_string())
+    }
+}
+
+/// Dragging out uses the Windows shell; other systems are not wired up yet.
+#[cfg(not(windows))]
+pub fn drag_out(_paths: &[String]) -> Result<(), String> {
+    Err("Dragging files out works on Windows only for now; use Copy file(s) instead.".into())
+}
+
 /// Put the files on the clipboard the way Explorer does, so they can be pasted into
-/// Explorer, e-mail or chat (the practical stand-in for dragging results out).
+/// Explorer, e-mail or chat.
 pub fn copy_files_to_clipboard(paths: &[String]) -> Result<(), String> {
     #[cfg(windows)]
     unsafe {
