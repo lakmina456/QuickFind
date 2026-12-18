@@ -29,6 +29,15 @@ All notable changes to QuickFind. Versions follow [semantic versioning](https://
 - Word, Excel, PowerPoint and Outlook previews through the Windows preview handlers.
 - Windows 11 snap layouts on the maximize button, and rounded window corners.
 - Options has eight pages, a settings search, and settings export and import.
+- Usage counts and crash reports that are off by default, can be turned on in Options > Privacy, show exactly what is sent, and can be forced off by policy.
+- A draft privacy statement and accessibility conformance report (VPAT) for procurement.
+- Your own actions, such as Open in VS Code, in the right-click menu and command palette.
+- Search by picture size, song length, artist, album, author and title (`width:>1920`, `duration:>3:00`, `artist:...`).
+- Folders you choose are read ahead of time, so `content:` answers at once, including Word, Excel, PowerPoint and PDF.
+- Search in QuickFind on the File Explorer folder menu, and a jump from the launcher to a result's folder in an Open or Save dialog.
+- Running as administrator, QuickFind catches up from the NTFS change journal at start instead of walking every drive.
+- macOS (universal .dmg, Full Disk Access prompt, Homebrew cask) and Linux (.deb, .rpm, AppImage, .tar.gz, Flatpak manifest) packaging in the release workflow.
+- Designs for a machine-wide index service and a file-share agent (not built yet).
 
 ### Changed
 - The status bar and empty screens say plainly what QuickFind is doing.
