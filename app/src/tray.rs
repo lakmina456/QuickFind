@@ -9,8 +9,13 @@ use std::sync::{Mutex, OnceLock};
 #[cfg_attr(not(windows), allow(dead_code))]
 pub enum Event {
     Show,
+    /// The global hotkey was pressed (opens the launcher or the window, as set in Options).
+    Hotkey,
     Exit,
 }
+
+/// The hotkey opens the compact launcher (Options > General); set from the settings.
+pub static HOTKEY_LAUNCHER: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
 
 #[cfg_attr(not(windows), allow(dead_code))]
 static CALLBACK: OnceLock<Box<dyn Fn(Event) + Send + Sync>> = OnceLock::new();
@@ -145,7 +150,7 @@ unsafe extern "system" fn wndproc(
         }
     };
     match msg {
-        WM_HOTKEY => fire(Event::Show),
+        WM_HOTKEY => fire(Event::Hotkey),
         WM_REHOTKEY => apply_hotkey(hwnd),
         m if m == 0x8000 + 2 => fire(Event::Show),
         WM_TRAY => match (lp & 0xFFFF) as u32 {

@@ -27,6 +27,8 @@ pub struct Settings {
     pub hotkey: bool,
     /// The global hotkey's keys, e.g. "Ctrl+Alt+Space".
     pub hotkey_keys: String,
+    /// The hotkey opens the compact launcher (top 8 results) rather than the full window.
+    pub launcher: bool,
     pub content_search: bool,
     /// Look for a new release on GitHub shortly after start (and daily while running).
     pub update_check: bool,
@@ -65,6 +67,7 @@ impl Default for Settings {
             junk: true,
             hotkey: true,
             hotkey_keys: crate::hotkey::DEFAULT.to_string(),
+            launcher: true,
             content_search: false,
             update_check: true,
             skip_version: String::new(),
@@ -127,6 +130,7 @@ impl Settings {
                 "junk" => s.junk = b,
                 "hotkey" => s.hotkey = b,
                 "hotkey_keys" if !v.trim().is_empty() => s.hotkey_keys = v.trim().to_string(),
+                "launcher" => s.launcher = b,
                 "content_search" => s.content_search = b,
                 "update_check" => s.update_check = b,
                 "skip_version" => s.skip_version = v.to_string(),
@@ -184,6 +188,7 @@ impl Settings {
             ("junk", f(self.junk).to_string()),
             ("hotkey", f(self.hotkey).to_string()),
             ("hotkey_keys", self.hotkey_keys.clone()),
+            ("launcher", f(self.launcher).to_string()),
             ("content_search", f(self.content_search).to_string()),
             ("update_check", f(self.update_check).to_string()),
             ("skip_version", self.skip_version.clone()),
@@ -237,5 +242,6 @@ impl Settings {
             None
         };
         crate::tray::set_hotkey(spec);
+        crate::tray::HOTKEY_LAUNCHER.store(self.launcher, std::sync::atomic::Ordering::Relaxed);
     }
 }

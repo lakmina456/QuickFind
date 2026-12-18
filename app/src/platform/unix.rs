@@ -111,6 +111,11 @@ pub fn open_path(path: &str) {
     }
 }
 
+/// The monitor under the mouse is not known here; the launcher opens where the window was.
+pub fn cursor_work_area() -> Option<[i32; 4]> {
+    None
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

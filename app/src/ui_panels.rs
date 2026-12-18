@@ -325,9 +325,22 @@ impl App {
             let keys = if self.settings.hotkey { self.settings.hotkey_keys.clone() } else { "turned off".to_string() };
             ui.label(format!("Hotkey: {keys}"));
             ui.label(RichText::new(crate::policy::note("Hotkey")).size(12.0).color(pal.dim));
-            return false;
+            return self.launcher_option(ui);
         }
-        self.hotkey_editor(ui, pal)
+        let changed = self.hotkey_editor(ui, pal);
+        changed | self.launcher_option(ui)
+    }
+
+    /// Whether the hotkey opens the compact launcher or the full window.
+    fn launcher_option(&mut self, ui: &mut egui::Ui) -> bool {
+        let r = ui.add_enabled(
+            self.settings.hotkey,
+            egui::Checkbox::new(&mut self.settings.launcher, "Hotkey opens a compact search box (Tab for the full window)"),
+        );
+        if r.changed() {
+            self.settings.apply_hotkey();
+        }
+        r.changed()
     }
 
     fn hotkey_editor(&mut self, ui: &mut egui::Ui, pal: theme::Pal) -> bool {

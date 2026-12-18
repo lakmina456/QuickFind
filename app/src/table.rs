@@ -367,7 +367,7 @@ fn context_menu(ui: &mut egui::Ui, id: u32, actions: &mut Vec<RowAction>) {
 }
 
 /// The name with every search term marked.
-fn name_job(name: &str, terms: &[String], font: egui::FontId, pal: &Pal) -> LayoutJob {
+pub(crate) fn name_job(name: &str, terms: &[String], font: egui::FontId, pal: &Pal) -> LayoutJob {
     let lower = name.to_ascii_lowercase();
     let mut ranges: Vec<(usize, usize)> = Vec::new();
     for t in terms {

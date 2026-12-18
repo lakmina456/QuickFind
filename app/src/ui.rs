@@ -30,6 +30,8 @@ pub use start::StartOptions;
 mod bar;
 #[path = "ui_inspector.rs"]
 mod inspector;
+#[path = "ui_launcher.rs"]
+mod launcher;
 #[path = "ui_layout.rs"]
 mod layout_impl;
 #[path = "ui_menus.rs"]
@@ -86,8 +88,10 @@ pub struct App {
     size_f: usize,
     date_f: usize,
     history: Vec<String>,
-    /// The results shown are close spellings (nothing matched exactly).
+    /// The results include close spellings.
     fuzzy: bool,
+    /// The compact launcher opened by the hotkey.
+    launch: launcher::Launcher,
     task_tx: Sender<String>,
     task_rx: Receiver<String>,
     tabs: Vec<Tab>,
@@ -186,7 +190,9 @@ impl App {
             let c = cc.egui_ctx.clone();
             crate::tray::start(move |ev| {
                 match ev {
-                    crate::tray::Event::Show => {
+                    crate::tray::Event::Hotkey if crate::tray::HOTKEY_LAUNCHER.load(Ordering::Relaxed) => launcher::on_hotkey(&c),
+                    crate::tray::Event::Show | crate::tray::Event::Hotkey => {
+                        launcher::EXPAND_PENDING.store(true, Ordering::Relaxed);
                         c.send_viewport_cmd(egui::ViewportCommand::Visible(true));
                         c.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
                         c.send_viewport_cmd(egui::ViewportCommand::Focus);
@@ -246,6 +252,7 @@ impl App {
             date_f: 0,
             history,
             fuzzy: false,
+            launch: Default::default(),
             task_tx,
             task_rx,
             tabs: vec![Tab::default()],
@@ -902,6 +909,9 @@ impl eframe::App for App {
         }
         self.pump_search();
         self.notices();
+        if self.launcher_frame(ctx) {
+            return;
+        }
         self.keyboard(ctx);
         self.refresh_preview(ctx);
         self.handle_drops(ctx);

@@ -198,7 +198,7 @@ QuickFind.exe -regex -search "^IMG_\d{4}\.jpg$"
 
 When plain words find fewer than three files, QuickFind adds close spellings after them (`anual repot` still finds `annual-report.docx`); the status bar says so. Among names that fit equally well, files you open from QuickFind often or lately come first. Both follow your search history setting.
 
-**Shortcuts:** `Ctrl+F` focus search · `Ctrl+K` palette · `Ctrl+T` new tab · `Ctrl+I` case · `Ctrl+B` whole word · `Ctrl+U` path · `Ctrl+M` accents · `Ctrl+R` regex · `Ctrl+Alt+Space` show or hide from anywhere
+**Shortcuts:** `Ctrl+F` focus search · `Ctrl+K` palette · `Ctrl+T` new tab · `Ctrl+I` case · `Ctrl+B` whole word · `Ctrl+U` path · `Ctrl+M` accents · `Ctrl+R` regex · `Ctrl+Alt+Space` opens a compact search box from anywhere (Enter opens, Ctrl+Enter shows in folder, Tab opens the full window, Esc hides; turn it off in Options to get the full window instead)
 
 ### Command-line search (no window)
 
