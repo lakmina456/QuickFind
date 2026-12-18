@@ -140,3 +140,46 @@ pub fn format_filetime(ft: u64) -> String {
         None => String::new(),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn d(y: i32, m: u32, dd: u32) -> i64 {
+        day(NaiveDate::from_ymd_opt(y, m, dd).unwrap())
+    }
+
+    #[test]
+    fn explicit_dates() {
+        assert_eq!(parse_range("2026"), Some((d(2026, 1, 1), d(2027, 1, 1))));
+        assert_eq!(parse_range("2026-05"), Some((d(2026, 5, 1), d(2026, 6, 1))));
+        assert_eq!(parse_range("2026-12-31"), Some((d(2026, 12, 31), d(2027, 1, 1))));
+        assert_eq!(parse_range("18/12/2026"), Some((d(2026, 12, 18), d(2026, 12, 19))));
+        assert_eq!(parse_range("2026-01..2026-03"), Some((d(2026, 1, 1), d(2026, 4, 1))));
+        assert_eq!(parse_range(">2026"), Some((d(2027, 1, 1), i64::MAX)));
+        assert_eq!(parse_range("<2026"), Some((i64::MIN, d(2026, 1, 1))));
+        assert_eq!(parse_range("2026-13"), None);
+        assert_eq!(parse_range("soon"), None);
+    }
+
+    #[test]
+    fn relative_dates() {
+        let (s, e) = parse_range("today").unwrap();
+        let now = Local::now().timestamp();
+        assert!(s <= now && now < e);
+        let (ys, ye) = parse_range("yesterday").unwrap();
+        assert_eq!(ye, s);
+        assert!(ys < ye);
+        let (ws, we) = parse_range("thisweek").unwrap();
+        assert!(ws <= s && e <= we);
+        let (l3, end) = parse_range("last3days").unwrap();
+        assert!((end - l3 - 3 * 86_400).abs() <= 3_600 + 1);
+        assert!(parse_range("lastmonth").is_some() && parse_range("next2weeks").is_some());
+    }
+
+    #[test]
+    fn filetime_conversion() {
+        assert_eq!(filetime_to_unix(116_444_736_000_000_000), 0);
+        assert_eq!(filetime_to_unix(116_444_736_000_000_000 + 10_000_000), 1);
+    }
+}

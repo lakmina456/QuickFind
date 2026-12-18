@@ -41,6 +41,10 @@ jobs:
         run: cargo clippy --all-targets -- -D warnings
       - name: Tests
         run: cargo test
+      - name: Search benchmark (1 million files; fails over the time budget)
+        run: cargo test --release -- --ignored --nocapture query_benchmark
+        env:
+          QF_BENCH_BUDGET_MS: 4000
 
   supply-chain:
     name: Licences and advisories

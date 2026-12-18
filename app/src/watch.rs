@@ -239,3 +239,55 @@ fn bump_children(idx: &mut Index, dir: u32, delta: i32) {
         e.children = (e.children as i64 + delta as i64).max(0) as u32;
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::index::join;
+
+    fn find<'a>(idx: &'a Index, name: &str) -> Option<&'a Entry> {
+        idx.entries.iter().find(|e| !e.deleted && idx.name(e) == name)
+    }
+
+    #[test]
+    fn splits_paths() {
+        let p = join(&join("C:", "Users"), "ana");
+        let (parent, name) = split(&p).unwrap();
+        assert_eq!(name, "ana");
+        assert_eq!(parent, join("C:", "Users"));
+        #[cfg(not(windows))]
+        assert_eq!(split("/usr"), Some(("/", "usr")));
+    }
+
+    #[test]
+    fn applies_adds_changes_renames_and_removals() {
+        let root = crate::scan::tests::temp_tree("watch");
+        let shared = crate::scan::tests::scan_tree(&root);
+        let mut idx = shared.write();
+        let mut lookup = build_lookup(&idx);
+        let docs = root.join("Docs");
+        // A new file, a changed file, a removed folder, and a rename (old gone, new there).
+        std::fs::write(docs.join("new.txt"), b"12345678").unwrap();
+        std::fs::write(docs.join("report.docx"), b"hello world").unwrap();
+        std::fs::remove_dir_all(docs.join("Old")).unwrap();
+        std::fs::rename(root.join("Thumbs.db"), root.join("thumbs-renamed.db")).unwrap();
+        let s = |p: std::path::PathBuf| p.to_string_lossy().into_owned();
+        let batch: HashSet<String> = [
+            s(docs.join("new.txt")),
+            s(docs.join("report.docx")),
+            s(docs.join("Old")),
+            s(root.join("Thumbs.db")),
+            s(root.join("thumbs-renamed.db")),
+        ]
+        .into_iter()
+        .collect();
+        apply(&mut idx, &mut lookup, batch);
+        assert_eq!(find(&idx, "new.txt").map(|e| e.size), Some(8));
+        assert_eq!(find(&idx, "report.docx").map(|e| e.size), Some(11));
+        assert!(find(&idx, "Old").is_none());
+        assert!(find(&idx, "Thumbs.db").is_none());
+        assert!(find(&idx, "thumbs-renamed.db").is_some());
+        drop(idx);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+}

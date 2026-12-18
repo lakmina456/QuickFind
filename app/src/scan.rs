@@ -285,8 +285,77 @@ fn is_junk(dir: &str, name: &str, is_dir: bool) -> bool {
         if JUNK_DIRS.contains(&lname.as_str()) {
             return true;
         }
-        let full = format!("{}\\{}\\", dir.to_ascii_lowercase(), lname);
+        // The lists use backslashes; compare in that form on every system.
+        let full = format!("{}\\{}\\", dir.to_ascii_lowercase(), lname).replace('/', "\\");
         return JUNK_PATHS.iter().any(|p| full.contains(p));
     }
     JUNK_FILES.contains(&lname.as_str())
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use super::*;
+
+    /// A fresh temporary folder for one test.
+    pub(crate) fn temp_tree(name: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("qf-tree-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join("Docs").join("Old")).unwrap();
+        std::fs::create_dir_all(d.join("node_modules").join("left-pad")).unwrap();
+        std::fs::write(d.join("Docs").join("report.docx"), b"hello").unwrap();
+        std::fs::write(d.join("Docs").join("~$report.docx"), b"lock").unwrap();
+        std::fs::write(d.join("Docs").join("Old").join("notes.txt"), b"x").unwrap();
+        std::fs::write(d.join("Thumbs.db"), b"").unwrap();
+        d
+    }
+
+    pub(crate) fn scan_tree(root: &std::path::Path) -> Arc<RwLock<Index>> {
+        let idx = Arc::new(RwLock::new(Index::default()));
+        let progress = Progress { running: AtomicBool::new(false), found: AtomicU64::new(0), current: Mutex::new(String::new()) };
+        scan_into(&idx, &[root.to_string_lossy().into_owned()], &progress);
+        idx
+    }
+
+    fn names(idx: &Index) -> Vec<String> {
+        let mut v: Vec<String> = idx.entries.iter().filter(|e| !e.deleted).map(|e| idx.name(e).to_string()).collect();
+        v.sort();
+        v
+    }
+
+    #[test]
+    fn exclude_rules() {
+        assert!(excluded(&["node_modules".into()], "C:\\src", "node_modules"));
+        assert!(excluded(&["node_modules".into()], "C:\\src", "Node_Modules"));
+        let full = crate::index::join("c:", "temp").to_lowercase();
+        assert!(excluded(std::slice::from_ref(&full), "C:", "Temp"));
+        assert!(!excluded(&["node_modules".into()], "C:\\src", "modules"));
+    }
+
+    #[test]
+    fn junk_rules() {
+        assert!(is_junk("C:\\x", "~$report.docx", false));
+        assert!(is_junk("C:\\x", "Thumbs.db", false));
+        assert!(is_junk("C:\\x", "node_modules", true));
+        assert!(is_junk("C:\\Users\\ana\\AppData\\Local", "CrashDumps", true));
+        assert!(is_junk("/home/ana/AppData/Local", "CrashDumps", true));
+        assert!(!is_junk("C:\\x", "report.docx", false));
+    }
+
+    #[test]
+    fn scans_a_folder_tree() {
+        let root = temp_tree("scan");
+        let idx = scan_tree(&root);
+        let idx = idx.read();
+        assert!(idx.ready);
+        let n = names(&idx);
+        for want in ["Docs", "Old", "report.docx", "notes.txt", "node_modules", "Thumbs.db"] {
+            assert!(n.iter().any(|x| x == want), "{want} missing from {n:?}");
+        }
+        let notes = idx.entries.iter().find(|e| idx.name(e) == "notes.txt").unwrap();
+        let expect = crate::index::join(&crate::index::join(&root.to_string_lossy(), "Docs"), "Old");
+        assert_eq!(idx.dir_path(notes), expect);
+        let report = idx.entries.iter().find(|e| idx.name(e) == "report.docx").unwrap();
+        assert_eq!(report.size, 5);
+        let _ = std::fs::remove_dir_all(&root);
+    }
 }

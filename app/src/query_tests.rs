@@ -102,3 +102,19 @@ fn sizes() {
     assert_eq!(size_value("tiny"), Some((1, 10240)));
     assert_eq!(size_value("100"), Some((100, 100)));
 }
+
+#[test]
+fn size_values() {
+    const MB: u64 = 1024 * 1024;
+    assert_eq!(size_value("empty"), Some((0, 0)));
+    assert_eq!(size_value("large"), Some((MB + 1, 16 * MB)));
+    assert_eq!(size_value("500"), Some((500, 500)));
+    assert_eq!(size_value("1kb"), Some((1, 1024)));
+    assert_eq!(size_value("1.5mb"), Some((MB + MB / 2 - 1023, MB + MB / 2)));
+    assert_eq!(size_value("2 GB".to_ascii_lowercase().as_str()), Some((2 * 1024 * MB - 1023, 2 * 1024 * MB)));
+    assert_eq!(size_value("12parsecs"), None);
+    assert!(matches!(parse_size(">100mb"), Some(Term::Size(lo, u64::MAX)) if lo == 100 * MB + 1));
+    assert!(matches!(parse_size("<1kb"), Some(Term::Size(0, 0))));
+    assert!(matches!(parse_size("1mb..2mb"), Some(Term::Size(lo, hi)) if lo == MB - 1023 && hi == 2 * MB));
+    assert!(matches!(parse_size("unknown"), Some(Term::SizeUnknown)));
+}

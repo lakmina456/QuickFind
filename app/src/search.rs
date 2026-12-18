@@ -210,3 +210,101 @@ fn sort(idx: &Index, q: &Query, ids: &mut [u32], key: SortKey, ascending: bool) 
         ids.reverse();
     }
 }
+
+#[cfg(test)]
+mod bench {
+    use super::*;
+    use crate::index::{Entry, ATTR_DIRECTORY, NONE, NO_SIZE};
+    use std::time::Instant;
+
+    /// A synthetic index: `n` files spread over 1,000 folders, with realistic-looking names.
+    pub(crate) fn synthetic(n: usize) -> Index {
+        const WORDS: [&str; 16] = [
+            "report", "invoice", "photo", "backup", "draft", "final", "budget", "notes", "client", "design", "meeting", "scan", "old",
+            "copy", "summary", "plan",
+        ];
+        const EXTS: [&str; 8] = ["docx", "xlsx", "pdf", "jpg", "png", "txt", "zip", "mp4"];
+        let mut idx = Index::default();
+        let root = crate::index::tests::native("C:");
+        idx.set_dir(0, root.clone());
+        idx.entries.push(Entry::new(&mut idx.names, &root, NONE, 0, NO_SIZE, 0, 0, ATTR_DIRECTORY));
+        let folders = 1_000u32;
+        for f in 1..=folders {
+            let name = format!("{} {f}", WORDS[f as usize % WORDS.len()]);
+            idx.set_dir(f, crate::index::join(&root, &name));
+            idx.entries.push(Entry::new(&mut idx.names, &name, 0, f, NO_SIZE, 0, 0, ATTR_DIRECTORY));
+        }
+        let mut x: u64 = 0x2545_f491_4f6c_dd1d;
+        for i in 0..n {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            let w1 = WORDS[(x % 16) as usize];
+            let w2 = WORDS[((x >> 8) % 16) as usize];
+            let ext = EXTS[((x >> 16) % 8) as usize];
+            let name = format!("{w1}_{w2}_{i}.{ext}");
+            let dir = 1 + (x >> 24) as u32 % folders;
+            let t = 133_000_000_000_000_000 + (x >> 20) % 100_000_000_000_000;
+            idx.entries.push(Entry::new(&mut idx.names, &name, dir, NONE, (x >> 32) % 50_000_000, t, t, 0x20));
+        }
+        idx.finalize();
+        idx
+    }
+
+    /// Run with `cargo test --release -- --ignored --nocapture query_benchmark`.
+    /// Fails when the queries together take longer than QF_BENCH_BUDGET_MS (default 4000 ms),
+    /// so CI catches a slowdown in the search path.
+    #[test]
+    #[ignore]
+    fn query_benchmark() {
+        let n: usize = std::env::var("QF_BENCH_ENTRIES").ok().and_then(|v| v.parse().ok()).unwrap_or(1_000_000);
+        let budget: u128 = std::env::var("QF_BENCH_BUDGET_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(4_000);
+        let t = Instant::now();
+        let idx = synthetic(n);
+        let order = name_order(&idx);
+        println!(
+            "built {} entries in {} ms, {} bytes of names, {} bytes per entry record",
+            idx.entries.len(),
+            t.elapsed().as_millis(),
+            idx.names.len(),
+            std::mem::size_of::<Entry>()
+        );
+        let opts = crate::query::Options::default();
+        let queries = [
+            "report",
+            "budget final",
+            "invoice | photo",
+            "*.pdf",
+            "ext:jpg;png",
+            "size:>10mb",
+            "!draft notes",
+            "regex:_9\\d{3}\\.",
+            "dm:2022",
+        ];
+        let mut total = 0u128;
+        for q in queries {
+            let t = Instant::now();
+            let hits = run(&idx, &order, q, &opts, SortKey::Name, true, None).unwrap();
+            let ms = t.elapsed().as_millis();
+            total += ms;
+            println!("{q:<20} {:>8} hits {ms:>6} ms", hits.len());
+        }
+        let t = Instant::now();
+        let hits = run(&idx, &order, "a", &opts, SortKey::Size, false, None).unwrap();
+        let ms = t.elapsed().as_millis();
+        total += ms;
+        println!("{:<20} {:>8} hits {ms:>6} ms (sorted by size)", "a", hits.len());
+        println!("total {total} ms, budget {budget} ms");
+        assert!(total <= budget, "search took {total} ms, over the {budget} ms budget");
+    }
+
+    #[test]
+    fn synthetic_index_searches() {
+        let idx = synthetic(2_000);
+        let order = name_order(&idx);
+        let opts = crate::query::Options::default();
+        let all = run(&idx, &order, "", &opts, SortKey::Name, true, None).unwrap().len();
+        let pdf = run(&idx, &order, "ext:pdf", &opts, SortKey::Name, true, None).unwrap().len();
+        assert!(pdf > 0 && pdf < all, "{pdf} of {all}");
+    }
+}
