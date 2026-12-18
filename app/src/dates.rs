@@ -73,7 +73,7 @@ fn value(v: &str) -> Option<(i64, i64)> {
         }
     }
     // Explicit dates: yyyy, yyyy-mm, yyyy-mm-dd, d/m/yyyy.
-    let parts: Vec<&str> = v.split(|c| c == '-' || c == '/' || c == '.').collect();
+    let parts: Vec<&str> = v.split(['-', '/', '.']).collect();
     let nums: Vec<i32> = parts.iter().map(|p| p.parse().ok()).collect::<Option<_>>()?;
     match nums.as_slice() {
         [y] if *y > 1600 => {

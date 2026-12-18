@@ -220,16 +220,16 @@ impl App {
                         ui.horizontal(|ui| {
                             ui.spacing_mut().item_spacing.x = 8.0;
                             ui.label(RichText::new("Size").font(theme::semibold(12.5)).color(pal.dim));
-                            for i in 1..SIZES.len() {
-                                if widgets::chip(ui, &pal, SIZES[i].0, self.size_f == i).on_hover_text(SIZES[i].1).clicked() {
+                            for (i, (label, tip)) in SIZES.iter().enumerate().skip(1) {
+                                if widgets::chip(ui, &pal, label, self.size_f == i).on_hover_text(*tip).clicked() {
                                     self.size_f = if self.size_f == i { 0 } else { i };
                                 }
                             }
                             let (r, _) = ui.allocate_exact_size(vec2(1.0, 20.0), Sense::hover());
                             ui.painter().rect_filled(r, 0.0, pal.line);
                             ui.label(RichText::new("Modified").font(theme::semibold(12.5)).color(pal.dim));
-                            for i in 1..DATES.len() {
-                                if widgets::chip(ui, &pal, DATES[i].0, self.date_f == i).on_hover_text(DATES[i].1).clicked() {
+                            for (i, (label, tip)) in DATES.iter().enumerate().skip(1) {
+                                if widgets::chip(ui, &pal, label, self.date_f == i).on_hover_text(*tip).clicked() {
                                     self.date_f = if self.date_f == i { 0 } else { i };
                                 }
                             }

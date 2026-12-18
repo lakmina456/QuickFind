@@ -85,6 +85,7 @@ fn system() -> Formats {
 /// Windows grouping string ("3;0", "3;2;0", "3") to group sizes.
 /// A trailing 0 means the previous size repeats; without it, digits past the
 /// listed groups are not grouped (we represent that by ending with 0).
+#[cfg_attr(not(windows), allow(dead_code))]
 pub fn parse_grouping(g: &str) -> Vec<usize> {
     let nums: Vec<usize> = g.split(';').filter_map(|p| p.trim().parse().ok()).collect();
     if nums.is_empty() || nums[0] == 0 {
@@ -122,6 +123,7 @@ pub fn group_digits(digits: &str, sep: &str, grouping: &[usize]) -> String {
 }
 
 /// Convert a Windows date/time picture (dd/MM/yyyy, h:mm tt ...) to strftime.
+#[cfg_attr(not(windows), allow(dead_code))]
 pub fn windows_pattern_to_strftime(p: &str) -> String {
     let chars: Vec<char> = p.chars().collect();
     let mut out = String::new();
@@ -185,6 +187,7 @@ pub fn windows_pattern_to_strftime(p: &str) -> String {
     out.trim().to_string()
 }
 
+#[cfg_attr(not(windows), allow(dead_code))]
 fn push_literal(out: &mut String, c: char) {
     if c == '%' {
         out.push_str("%%");

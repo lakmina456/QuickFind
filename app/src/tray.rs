@@ -6,12 +6,15 @@ use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
 
 #[derive(Clone, Copy)]
+#[cfg_attr(not(windows), allow(dead_code))]
 pub enum Event {
     Show,
     Exit,
 }
 
+#[cfg_attr(not(windows), allow(dead_code))]
 static CALLBACK: OnceLock<Box<dyn Fn(Event) + Send + Sync>> = OnceLock::new();
+#[cfg_attr(not(windows), allow(dead_code))]
 static HWND_SAVED: AtomicIsize = AtomicIsize::new(0);
 static EXIT: AtomicBool = AtomicBool::new(false);
 /// The hotkey wanted (None: off) and its label, e.g. "Ctrl+Alt+Space".

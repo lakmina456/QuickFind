@@ -59,6 +59,7 @@ fn excluded(list: &[String], dir: &str, name: &str) -> bool {
 
 /// Fixed drives such as "C:".
 pub fn fixed_drives() -> Vec<String> {
+    #[cfg_attr(not(windows), allow(unused_variables))]
     let extra = RULES.read().unwrap().include_extra;
     #[cfg(windows)]
     {

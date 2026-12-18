@@ -53,7 +53,7 @@ pub fn startup_enabled() -> bool {
         let (key, name) = (wide(RUN_KEY), wide(RUN_VALUE));
         let mut size = 0u32;
         let r = RegGetValueW(HKEY_CURRENT_USER, key.as_ptr(), name.as_ptr(), RRF_RT_REG_SZ, std::ptr::null_mut(), std::ptr::null_mut(), &mut size);
-        return r == ERROR_SUCCESS;
+        r == ERROR_SUCCESS
     }
     #[cfg(not(windows))]
     false
@@ -93,7 +93,7 @@ pub fn run_as_admin() -> bool {
         let Ok(exe) = std::env::current_exe() else { return false };
         let (verb, file) = (wide("runas"), wide(&exe.to_string_lossy()));
         let r = ShellExecuteW(std::ptr::null_mut(), verb.as_ptr(), file.as_ptr(), std::ptr::null(), std::ptr::null(), SW_SHOWNORMAL);
-        return r as usize > 32;
+        r as usize > 32
     }
     #[cfg(not(windows))]
     false

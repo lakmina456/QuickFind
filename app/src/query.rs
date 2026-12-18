@@ -1,6 +1,6 @@
 //! Search language: space = AND, | = OR, ! = NOT, < > grouping, "phrases",
 //! * and ? wildcards, modifiers (case:, path:, ww:, regex:, file:, folder: ...)
-//! and functions (ext:, size:, dm:, dc:, infolder:, len:, count:, dupe:, empty:).
+//!   and functions (ext:, size:, dm:, dc:, infolder:, len:, count:, dupe:, empty:).
 
 use crate::dates;
 use crate::index::{fold, strip_accents, Entry, Index, ATTR_DIRECTORY};

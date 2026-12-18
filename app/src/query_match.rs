@@ -114,7 +114,7 @@ fn text_match(t: &TextTerm, idx: &Index, e: &Entry) -> bool {
         TextMode::Parts { whole, pieces, ext } => {
             hay.contains(whole.as_str())
                 || (pieces.iter().all(|p| hay.contains(p.as_str()))
-                    && ext.as_ref().map_or(true, |x| normalize(idx.extension(e), t.case, t.diacritics).starts_with(x.as_str())))
+                    && ext.as_ref().is_none_or(|x| normalize(idx.extension(e), t.case, t.diacritics).starts_with(x.as_str())))
         }
         TextMode::Equals(n) => hay == n,
         TextMode::Starts(n) => hay.starts_with(n.as_str()),
@@ -169,8 +169,8 @@ fn whole_word(hay: &str, needle: &str) -> bool {
     while let Some(p) = hay[start..].find(needle) {
         let s = start + p;
         let e = s + needle.len();
-        let before = hay[..s].chars().next_back().map_or(true, |c| !is_word(c));
-        let after = hay[e..].chars().next().map_or(true, |c| !is_word(c));
+        let before = hay[..s].chars().next_back().is_none_or(|c| !is_word(c));
+        let after = hay[e..].chars().next().is_none_or(|c| !is_word(c));
         if before && after {
             return true;
         }

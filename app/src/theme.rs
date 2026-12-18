@@ -32,7 +32,10 @@ const fn c(r: u8, g: u8, b: u8) -> Color32 {
 }
 
 /// id, label, then (light, dark) pairs for: accent, fill, ink, soft, on-accent.
-pub const ACCENTS: [(&str, &str, [(Color32, Color32); 5]); 5] = [
+/// Accent id, label, and five (light, dark) colour pairs.
+pub type Accent = (&'static str, &'static str, [(Color32, Color32); 5]);
+
+pub const ACCENTS: [Accent; 5] = [
     ("blue", "Blue", [
         (c(0x1F, 0x57, 0xD1), c(0x7F, 0xA8, 0xFF)),
         (c(0x2A, 0x62, 0xE0), c(0x6B, 0x9B, 0xFF)),
