@@ -15,6 +15,8 @@ pub enum Body {
     Pdf(Arc<Mutex<PdfState>>),
     Text(String),
     Note(String),
+    /// Office and other documents, drawn by the Windows preview handler for the extension.
+    Shell(String),
 }
 
 pub enum PdfState {
@@ -88,6 +90,8 @@ pub fn build(idx: &Index, id: u32, ctx: &egui::Context) -> Option<Preview> {
         } else {
             Body::Note("Picture is too large to preview".into())
         }
+    } else if crate::shell_preview::supported(&ext) {
+        Body::Shell(ext.clone())
     } else if ext == "pdf" && cfg!(windows) {
         Body::Pdf(spawn_pdf(path.clone(), ctx.clone()))
     } else if matches!(kind_of(&ext), Kind::Audio | Kind::Video | Kind::Archive | Kind::Exe) {

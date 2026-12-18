@@ -92,6 +92,9 @@ pub struct App {
     fuzzy: bool,
     /// The compact launcher opened by the hotkey.
     launch: launcher::Launcher,
+    /// A Windows preview handler showing the selected document, and where this frame wants it.
+    shell_host: Option<crate::shell_preview::Host>,
+    shell_rect: std::cell::Cell<Option<egui::Rect>>,
     task_tx: Sender<String>,
     task_rx: Receiver<String>,
     tabs: Vec<Tab>,
@@ -253,6 +256,8 @@ impl App {
             history,
             fuzzy: false,
             launch: Default::default(),
+            shell_host: None,
+            shell_rect: Default::default(),
             task_tx,
             task_rx,
             tabs: vec![Tab::default()],
@@ -892,6 +897,58 @@ impl App {
     }
 }
 
+impl App {
+    /// Load, move, hide or drop the Windows preview handler to match the inspector this frame.
+    /// It is hidden while a menu or dialog covers it, because a child window draws above them.
+    fn place_shell_preview(&mut self, ctx: &egui::Context, frame: &eframe::Frame) {
+        let want = match (&self.preview, self.shell_rect.get()) {
+            (Some(Preview { body: Body::Shell(ext), path, .. }), Some(rect)) if !self.launch.on => Some((path.clone(), ext.clone(), rect)),
+            _ => None,
+        };
+        let Some((path, ext, rect)) = want else {
+            // Keep a loaded preview while it is only covered, drop it once the selection moves on.
+            let keep = matches!(&self.preview, Some(Preview { body: Body::Shell(_), path, .. }) if self.shell_host.as_ref().is_some_and(|h| &h.path == path));
+            if keep {
+                if let Some(h) = self.shell_host.as_mut() {
+                    h.place(None);
+                }
+            } else {
+                self.shell_host = None;
+            }
+            return;
+        };
+        if self.shell_host.as_ref().is_some_and(|h| h.path != path) {
+            self.shell_host = None;
+        }
+        if self.shell_host.is_none() {
+            use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+            let parent = match frame.window_handle().map(|h| h.as_raw()) {
+                Ok(RawWindowHandle::Win32(w)) => w.hwnd.get(),
+                _ => return,
+            };
+            self.shell_host = crate::shell_preview::Host::open(parent, &path, &ext);
+            if self.shell_host.is_none() {
+                self.preview = self.preview.take().map(|mut p| {
+                    p.body = Body::Note("No preview for this file".into());
+                    p
+                });
+                return;
+            }
+        }
+        let covered = ctx.memory(|m| {
+            m.areas()
+                .visible_layer_ids()
+                .into_iter()
+                .any(|l| l.order != egui::Order::Background && m.area_rect(l.id).is_some_and(|r| r.intersects(rect)))
+        });
+        let ppp = ctx.pixels_per_point();
+        let px = [(rect.left() * ppp) as i32, (rect.top() * ppp) as i32, (rect.right() * ppp) as i32, (rect.bottom() * ppp) as i32];
+        if let Some(h) = self.shell_host.as_mut() {
+            h.place((!covered).then_some(px));
+        }
+    }
+}
+
 /// Open a file and remember it, so files opened often rank higher.
 pub(crate) fn open(path: &str) {
     crate::frecency::record(path);
@@ -907,7 +964,7 @@ impl eframe::App for App {
         }
     }
 
-    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+    fn update(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
         self.follow_display(ctx);
         if self.theme_dirty {
             theme::apply(ctx, self.settings.dark, &self.settings.accent);
@@ -920,6 +977,7 @@ impl eframe::App for App {
         self.pump_search();
         self.notices();
         if self.launcher_frame(ctx) {
+            self.place_shell_preview(ctx, frame);
             return;
         }
         self.keyboard(ctx);
@@ -940,10 +998,12 @@ impl eframe::App for App {
             ctx.send_viewport_cmd(egui::ViewportCommand::Title(title.clone()));
             self.title = title;
         }
+        self.shell_rect.set(None);
         self.layout(ctx);
         self.dialogs(ctx);
         self.palette_window(ctx);
         self.update_window(ctx);
+        self.place_shell_preview(ctx, frame);
         if self.show_help {
             egui::Window::new("Search Syntax").open(&mut self.show_help).default_width(460.0).show(ctx, |ui| {
                 egui::ScrollArea::vertical().max_height(420.0).show(ui, |ui| {

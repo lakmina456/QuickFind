@@ -92,7 +92,7 @@ QuickFind is the opposite:
 - Multiple search **tabs** (`Ctrl+T`)
 - **Bookmarks** (saved searches) and search **history**
 - Built-in reports: *Biggest files, Biggest folders, Duplicate names, Empty folders, Changed today*
-- **Inspector** pane with file details and image preview, plus *Open*, *Show in folder* and *Copy path*
+- **Inspector** pane with file details and previews of pictures, PDFs, text and (through the Windows preview handlers) Word, Excel, PowerPoint and Outlook files, plus *Open*, *Show in folder* and *Copy path*
 - **Export** results to CSV
 - **Command palette** (`Ctrl+K`)
 - Sort by any column, show or hide columns, comfortable or compact rows

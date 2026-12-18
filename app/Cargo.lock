@@ -2805,6 +2805,7 @@ dependencies = [
  "image",
  "notify",
  "parking_lot",
+ "raw-window-handle",
  "rayon",
  "regex",
  "rfd",

@@ -145,6 +145,15 @@ impl App {
                     ui.label(RichText::new(n).color(pal.dim));
                     ui.add_space(12.0);
                 }
+                Body::Shell(_) => {
+                    // The preview handler's window is placed over this area after the frame is laid out.
+                    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 320.0), Sense::hover());
+                    ui.painter().rect_filled(rect, 12.0, pal.raised);
+                    ui.painter().text(rect.center(), Align2::CENTER_CENTER, "Loading preview\u{2026}", theme::regular(12.0), pal.dim);
+                    let visible = rect.shrink(6.0).intersect(ui.clip_rect());
+                    self.shell_rect.set((visible.height() > 40.0).then_some(visible));
+                    ui.add_space(12.0);
+                }
             }
             let w = ui.available_width();
             if widgets::primary(ui, &pal, "Open", Some(w)).clicked() {

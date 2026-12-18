@@ -21,6 +21,7 @@ mod query;
 mod scan;
 mod search;
 mod settings;
+mod shell_preview;
 mod startup;
 mod sysinfo;
 mod table;
