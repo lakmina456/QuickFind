@@ -139,3 +139,10 @@ for the threat model.
 - [Privacy statement (draft)](PRIVACY.md)
 - [Accessibility conformance report (draft)](vpat-draft.md)
 - [Data handling](DATA.md) and [threat model](SECURITY.md)
+
+## Planned for larger deployments
+
+Two pieces are designed but not built yet. Neither is in this release.
+
+- **One index per machine** for terminal servers and shared PCs, with each user seeing only what their account can open: [design](design/machine-service.md).
+- **A file-server agent** that indexes shares once and answers clients, trimmed to each user's rights: [design](design/share-agent.md).
