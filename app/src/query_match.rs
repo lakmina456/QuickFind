@@ -186,7 +186,8 @@ fn content_match(idx: &Index, e: &Entry, needle: &str) -> bool {
     }
     let Ok(mut f) = std::fs::File::open(idx.full_path(e)) else { return false };
     let mut buf = Vec::with_capacity(e.size as usize);
-    if f.read_to_end(&mut buf).is_err() || buf.contains(&0) {
+    // The file may have grown since it was indexed; never read past the 2 MB limit.
+    if f.by_ref().take(2 * 1024 * 1024).read_to_end(&mut buf).is_err() || buf.contains(&0) {
         return false;
     }
     String::from_utf8_lossy(&buf).to_lowercase().contains(needle)
