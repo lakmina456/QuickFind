@@ -45,7 +45,7 @@ QuickFind is one Rust program (`app/`). It keeps a compact list of every file an
 - **Window thread:** egui; never waits on disk or search.
 - **Search thread:** one at a time; a newer query cancels the older one.
 - **Scan workers:** a rayon pool during a rebuild.
-- **Watcher:** receives `notify` events and applies them under a write lock.
+- **Watcher:** receives `notify` events and applies them under a write lock. When Windows drops events (its change buffer overflows, reported as a change to the drive itself) or the watcher reports an error, the affected folder is read again; a whole drive is read again at most once every five minutes. The status bar shows "Index catching up" meanwhile.
 - **Tray thread:** a hidden message window for the tray icon and hotkey.
 - **Update and file-action threads:** short-lived.
 

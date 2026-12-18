@@ -6,47 +6,112 @@ use notify::{RecursiveMode, Watcher};
 use parking_lot::RwLock;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
-use std::sync::atomic::AtomicU32;
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::mpsc::{channel, RecvTimeoutError};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
-/// Start watching `roots`. Runs for the life of the program.
-pub fn start(index: Arc<RwLock<Index>>, roots: Vec<String>, ctx: eframe::egui::Context) {
-    std::thread::spawn(move || crate::applog::guard("watcher", move || watch_thread(index, roots, ctx)));
+/// Windows dropped change events (or the watcher failed) and the index is being re-read where
+/// that happened. The status bar says "Index catching up" while this is set.
+pub static CATCHING_UP: AtomicBool = AtomicBool::new(false);
+
+/// A whole drive is re-read at most this often; a later overflow waits until then.
+const FULL_COOLDOWN: Duration = Duration::from_secs(300);
+
+/// What the watcher reports.
+#[derive(Debug, PartialEq, Eq)]
+enum Msg {
+    /// Something at this path changed.
+    Changed(PathBuf),
+    /// Changes under this folder may have been lost: read it again.
+    Rescan(PathBuf),
 }
 
-fn watch_thread(index: Arc<RwLock<Index>>, roots: Vec<String>, ctx: eframe::egui::Context) {
-    {
-        let (tx, rx) = channel::<PathBuf>();
-        let mut watcher = match notify::recommended_watcher(move |res: notify::Result<notify::Event>| {
-            if let Ok(ev) = res {
-                for p in ev.paths {
-                    let _ = tx.send(p);
-                }
+/// Start watching `roots`. Runs for the life of the program.
+pub fn start(index: Arc<RwLock<Index>>, roots: Vec<String>, progress: Arc<Progress>, ctx: eframe::egui::Context) {
+    std::thread::spawn(move || crate::applog::guard("watcher", move || watch_thread(index, roots, progress, ctx)));
+}
+
+fn is_root(path: &str, roots: &[String]) -> bool {
+    let p = fold(crate::platform::trim_sep(path));
+    roots.iter().any(|r| fold(crate::platform::trim_sep(r)) == p)
+}
+
+/// Turn one report from the watcher into messages. Windows reports a full change buffer (dropped
+/// events) as a change to the watched drive itself, which never changes otherwise; other systems
+/// set the rescan flag. An error means anything under its paths, or under every drive, may be stale.
+fn classify(res: notify::Result<notify::Event>, roots: &[String]) -> Vec<Msg> {
+    let all = || roots.iter().map(|r| Msg::Rescan(PathBuf::from(r))).collect::<Vec<_>>();
+    match res {
+        Ok(ev) if ev.need_rescan() => {
+            if ev.paths.is_empty() {
+                all()
+            } else {
+                ev.paths.into_iter().map(Msg::Rescan).collect()
             }
-        }) {
-            Ok(w) => w,
-            Err(_) => return,
-        };
-        for r in &roots {
-            let _ = watcher.watch(&PathBuf::from(format!("{r}\\")), RecursiveMode::Recursive);
         }
-        let cache_dir = crate::index::cache_path().parent().map(|p| fold(&p.to_string_lossy())).unwrap_or_default();
-        let mut lookup: Option<HashMap<Box<str>, u32>> = None;
-        let mut lookup_epoch = u64::MAX;
-        loop {
-            let first = match rx.recv() {
-                Ok(p) => p,
-                Err(_) => return,
-            };
-            let mut batch: HashSet<String> = HashSet::new();
-            batch.insert(first.to_string_lossy().into_owned());
+        Ok(ev) => {
+            ev.paths.into_iter().map(|p| if is_root(&p.to_string_lossy(), roots) { Msg::Rescan(p) } else { Msg::Changed(p) }).collect()
+        }
+        Err(e) => {
+            crate::applog::warn(format!("file watcher error: {e}"));
+            if e.paths.is_empty() {
+                all()
+            } else {
+                e.paths.into_iter().map(Msg::Rescan).collect()
+            }
+        }
+    }
+}
+
+fn watch_thread(index: Arc<RwLock<Index>>, roots: Vec<String>, progress: Arc<Progress>, ctx: eframe::egui::Context) {
+    let (tx, rx) = channel::<Msg>();
+    let watch_roots = roots.clone();
+    let mut watcher = match notify::recommended_watcher(move |res: notify::Result<notify::Event>| {
+        for m in classify(res, &watch_roots) {
+            let _ = tx.send(m);
+        }
+    }) {
+        Ok(w) => w,
+        Err(e) => {
+            crate::applog::error(format!("could not start the file watcher: {e}"));
+            return;
+        }
+    };
+    for r in &roots {
+        if let Err(e) = watcher.watch(&PathBuf::from(format!("{r}\\")), RecursiveMode::Recursive) {
+            crate::applog::warn(format!("could not watch {r}: {e}"));
+        }
+    }
+    let cache_dir = crate::index::cache_path().parent().map(|p| fold(&p.to_string_lossy())).unwrap_or_default();
+    let mut lookup: Option<HashMap<Box<str>, u32>> = None;
+    let mut lookup_epoch = u64::MAX;
+    let mut last_full: Option<Instant> = None;
+    let mut full_pending = false;
+    loop {
+        // Wake now and then so a drive re-read held back by the cooldown still happens.
+        let first = match rx.recv_timeout(Duration::from_secs(30)) {
+            Ok(m) => Some(m),
+            Err(RecvTimeoutError::Timeout) => None,
+            Err(RecvTimeoutError::Disconnected) => return,
+        };
+        let mut batch: HashSet<String> = HashSet::new();
+        let mut rescan: HashSet<String> = HashSet::new();
+        let take = |m: Msg, batch: &mut HashSet<String>, rescan: &mut HashSet<String>| match m {
+            Msg::Changed(p) => {
+                batch.insert(p.to_string_lossy().into_owned());
+            }
+            Msg::Rescan(p) => {
+                rescan.insert(p.to_string_lossy().into_owned());
+            }
+        };
+        if let Some(m) = first {
+            take(m, &mut batch, &mut rescan);
             // Gather changes for a moment so bursts are applied together.
             loop {
                 match rx.recv_timeout(Duration::from_millis(400)) {
-                    Ok(p) => {
-                        batch.insert(p.to_string_lossy().into_owned());
+                    Ok(m) => {
+                        take(m, &mut batch, &mut rescan);
                         if batch.len() > 50_000 {
                             break;
                         }
@@ -55,24 +120,65 @@ fn watch_thread(index: Arc<RwLock<Index>>, roots: Vec<String>, ctx: eframe::egui
                     Err(RecvTimeoutError::Disconnected) => return,
                 }
             }
-            batch.retain(|p| !fold(p).starts_with(&cache_dir) || cache_dir.is_empty());
-            if batch.is_empty() {
-                continue;
-            }
-            let mut idx = index.write();
-            if !idx.ready {
-                continue;
-            }
-            if lookup_epoch != idx.epoch {
-                lookup = None;
-                lookup_epoch = idx.epoch;
-            }
-            let lk = lookup.get_or_insert_with(|| build_lookup(&idx));
-            apply(&mut idx, lk, batch);
-            idx.generation += 1;
-            drop(idx);
+        }
+        batch.retain(|p| !fold(p).starts_with(&cache_dir) || cache_dir.is_empty());
+        // A folder the index does not know (or a drive) is re-read whole; others on their own.
+        let (folders, whole): (Vec<String>, Vec<String>) = {
+            let idx = index.read();
+            let known = |p: &String| !is_root(p, &roots) && idx.dirs.iter().any(|d| *d.fold == *fold(crate::platform::trim_sep(p)));
+            rescan.into_iter().partition(known)
+        };
+        if !whole.is_empty() {
+            full_pending = true;
+        }
+        if full_pending && last_full.is_none_or(|t| t.elapsed() >= FULL_COOLDOWN) && !progress.running.load(Ordering::Relaxed) {
+            full_pending = false;
+            last_full = Some(Instant::now());
+            crate::applog::warn("file changes were missed; reading the drives again");
+            CATCHING_UP.store(true, Ordering::Relaxed);
+            ctx.request_repaint();
+            crate::startup::refresh(&index, &progress, &roots, &ctx);
+            CATCHING_UP.store(false, Ordering::Relaxed);
             ctx.request_repaint();
         }
+        if batch.is_empty() && folders.is_empty() {
+            continue;
+        }
+        let mut idx = index.write();
+        if !idx.ready {
+            continue;
+        }
+        if lookup_epoch != idx.epoch {
+            lookup = None;
+            lookup_epoch = idx.epoch;
+        }
+        let lk = lookup.get_or_insert_with(|| build_lookup(&idx));
+        if !folders.is_empty() {
+            CATCHING_UP.store(true, Ordering::Relaxed);
+            ctx.request_repaint();
+            for f in &folders {
+                crate::applog::warn(format!("file changes were missed under {f}; reading it again"));
+                refresh_folder(&mut idx, lk, f);
+            }
+            CATCHING_UP.store(false, Ordering::Relaxed);
+        }
+        apply(&mut idx, lk, batch);
+        idx.generation += 1;
+        drop(idx);
+        ctx.request_repaint();
+    }
+}
+
+/// Read one folder again from disk: drop what the index holds under it and add what is there now.
+fn refresh_folder(idx: &mut Index, lookup: &mut HashMap<Box<str>, u32>, path: &str) {
+    let path = crate::platform::trim_sep(path);
+    let Some(&dir) = lookup.get(fold(path).as_str()) else { return };
+    let Some(entry) = idx.dirs.get(dir as usize).map(|d| d.entry as usize).filter(|e| *e < idx.entries.len()) else { return };
+    let pid = idx.entries[entry].dir;
+    remove(idx, lookup, entry);
+    if let Ok(md) = std::fs::symlink_metadata(path) {
+        let (attrs, mtime, ctime) = meta_times(&md);
+        add_new(idx, lookup, pid, path, md.is_dir(), md.len(), attrs, mtime, ctime);
     }
 }
 
@@ -257,6 +363,40 @@ mod tests {
         assert_eq!(parent, join("C:", "Users"));
         #[cfg(not(windows))]
         assert_eq!(split("/usr"), Some(("/", "usr")));
+    }
+
+    #[test]
+    fn dropped_events_ask_for_a_rescan() {
+        let roots = vec![join("", "data").trim_start_matches(crate::platform::SEP).to_string()];
+        let root = PathBuf::from(&roots[0]);
+        // Windows: a change reported on the drive itself means its buffer overflowed.
+        let ev = notify::Event::new(notify::EventKind::Any).add_path(root.join(""));
+        assert_eq!(classify(Ok(ev), &roots), vec![Msg::Rescan(root.join(""))]);
+        let file = root.join("a.txt");
+        let ev = notify::Event::new(notify::EventKind::Any).add_path(file.clone());
+        assert_eq!(classify(Ok(ev), &roots), vec![Msg::Changed(file)]);
+        let ev = notify::Event::new(notify::EventKind::Other).set_flag(notify::event::Flag::Rescan);
+        assert_eq!(classify(Ok(ev), &roots), vec![Msg::Rescan(root.clone())]);
+        assert_eq!(classify(Err(notify::Error::generic("boom")), &roots), vec![Msg::Rescan(root)]);
+    }
+
+    #[test]
+    fn a_missed_folder_is_read_again() {
+        let root = crate::scan::tests::temp_tree("watch-rescan");
+        let shared = crate::scan::tests::scan_tree(&root);
+        let mut idx = shared.write();
+        let mut lookup = build_lookup(&idx);
+        let docs = root.join("Docs");
+        // Changes the watcher never reported.
+        std::fs::write(docs.join("missed.txt"), b"abc").unwrap();
+        std::fs::remove_dir_all(docs.join("Old")).unwrap();
+        refresh_folder(&mut idx, &mut lookup, &docs.to_string_lossy());
+        assert_eq!(find(&idx, "missed.txt").map(|e| e.size), Some(3));
+        assert!(find(&idx, "Old").is_none());
+        assert!(find(&idx, "report.docx").is_some());
+        assert_eq!(idx.entries.iter().filter(|e| !e.deleted && idx.name(e) == "Docs").count(), 1);
+        drop(idx);
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]

@@ -461,6 +461,11 @@ impl App {
         ui.horizontal_centered(|ui| {
             ui.label(RichText::new(self.status_left()).font(theme::regular(12.5)).color(pal.dim));
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                if crate::watch::CATCHING_UP.load(Ordering::Relaxed) {
+                    ui.label(RichText::new("Index catching up\u{2026}").font(theme::medium(12.5)).color(pal.text))
+                        .on_hover_text("Windows missed some file changes, so QuickFind is reading those folders again.");
+                    ui.add_space(10.0);
+                }
                 if self.progress.running.load(Ordering::Relaxed) {
                     let found = self.progress.found.load(Ordering::Relaxed);
                     ui.label(RichText::new(format!("{} found", thousands(found))).font(theme::medium(12.5)).color(pal.text));

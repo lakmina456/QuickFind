@@ -96,7 +96,7 @@ fn index_thread(index: Arc<RwLock<Index>>, progress: Arc<Progress>, ctx: egui::C
         *MODE.lock() = "up to date, watching for changes";
         crate::applog::info(format!("index ready: {} entries, {} s after start", index.read().entries.len(), t.elapsed().as_secs()));
         save_logged(&index.read());
-        crate::watch::start(index.clone(), roots, ctx.clone());
+        crate::watch::start(index.clone(), roots, progress.clone(), ctx.clone());
         // Save live changes now and then.
         let mut saved = index.read().generation;
         loop {
@@ -111,7 +111,7 @@ fn index_thread(index: Arc<RwLock<Index>>, progress: Arc<Progress>, ctx: egui::C
 }
 
 /// Scan into a fresh index, then swap it in whole.
-fn refresh(index: &Arc<RwLock<Index>>, progress: &Arc<Progress>, roots: &[String], ctx: &egui::Context) {
+pub(crate) fn refresh(index: &Arc<RwLock<Index>>, progress: &Arc<Progress>, roots: &[String], ctx: &egui::Context) {
     let fresh = Arc::new(RwLock::new(Index::default()));
     scan::scan_into(&fresh, roots, progress);
     let mut new_index = std::mem::take(&mut *fresh.write());
