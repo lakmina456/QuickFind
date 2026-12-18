@@ -122,13 +122,21 @@ pub fn parse_range(arg: &str) -> Option<(i64, i64)> {
     value(a)
 }
 
-/// FILETIME -> "dd/mm/yyyy hh:mm" in local time (estimated format).
+/// FILETIME -> date and time in local time, in the user's regional short format.
 pub fn format_filetime(ft: u64) -> String {
     if ft == 0 {
         return String::new();
     }
     match Local.timestamp_opt(filetime_to_unix(ft), 0).single() {
-        Some(t) => t.format("%d/%m/%Y %H:%M").to_string(),
+        Some(t) => {
+            use std::fmt::Write;
+            let mut out = String::new();
+            // A bad custom pattern must not panic: fall back to a fixed format.
+            if write!(out, "{}", t.format(&crate::locale::formats().datetime)).is_err() {
+                out = t.format("%Y-%m-%d %H:%M").to_string();
+            }
+            out
+        }
         None => String::new(),
     }
 }

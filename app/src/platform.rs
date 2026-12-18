@@ -1,4 +1,4 @@
-//! Opening files and folders, and number formatting.
+//! Opening files and folders, and number formatting (in the user's regional format).
 
 pub fn open(path: &str) {
     #[cfg(windows)]
@@ -35,15 +35,7 @@ pub fn open_path(path: &str) {
 }
 
 pub fn thousands(n: u64) -> String {
-    let s = n.to_string();
-    let mut out = String::with_capacity(s.len() + s.len() / 3);
-    for (i, c) in s.chars().enumerate() {
-        if i > 0 && (s.len() - i) % 3 == 0 {
-            out.push(',');
-        }
-        out.push(c);
-    }
-    out
+    crate::locale::thousands(n)
 }
 
 /// Size column text: KB rounded up (estimated, see MECHANICS.md).
@@ -72,13 +64,14 @@ pub fn human_size(n: u64) -> String {
         }
         u += 1;
     }
-    if v >= 100.0 {
-        format!("{v:.0} {}", UNITS[u])
+    let num = if v >= 100.0 {
+        format!("{v:.0}")
     } else if v >= 10.0 {
-        format!("{v:.1} {}", UNITS[u])
+        format!("{v:.1}")
     } else {
-        format!("{v:.2} {}", UNITS[u])
-    }
+        format!("{v:.2}")
+    };
+    format!("{} {}", crate::locale::decimal(&num), UNITS[u])
 }
 
 pub fn attrib_text(a: u32) -> String {

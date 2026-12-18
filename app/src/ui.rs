@@ -140,6 +140,7 @@ impl App {
 
     fn create(cc: &eframe::CreationContext<'_>, screenshot: Option<PathBuf>) -> Self {
         let settings = Settings::load();
+        crate::locale::set_date_override(&settings.date_format);
         settings.apply_rules();
         setup_style(&cc.egui_ctx, settings.dark, &settings.accent);
         egui_extras::install_image_loaders(&cc.egui_ctx);

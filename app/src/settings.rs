@@ -30,6 +30,8 @@ pub struct Settings {
     pub update_check: bool,
     /// A release the user chose to skip: no update badge for it (a manual check still shows it).
     pub skip_version: String,
+    /// strftime pattern for dates; empty follows the Windows regional format.
+    pub date_format: String,
 }
 
 impl Default for Settings {
@@ -53,6 +55,7 @@ impl Default for Settings {
             content_search: false,
             update_check: true,
             skip_version: String::new(),
+            date_format: String::new(),
         }
     }
 }
@@ -95,6 +98,7 @@ impl Settings {
                 "content_search" => s.content_search = b,
                 "update_check" => s.update_check = b,
                 "skip_version" => s.skip_version = v.to_string(),
+                "date_format" => s.date_format = v.to_string(),
                 "drives_off" => s.drives_off = v.split(';').filter(|d| !d.is_empty()).map(String::from).collect(),
                 _ => {}
             }
@@ -134,6 +138,7 @@ impl Settings {
             ("content_search", f(self.content_search).to_string()),
             ("update_check", f(self.update_check).to_string()),
             ("skip_version", self.skip_version.clone()),
+            ("date_format", self.date_format.clone()),
         ];
         let text: String = lines.iter().map(|(k, v)| format!("{k}={v}\n")).collect();
         if let Some(p) = file().parent() {

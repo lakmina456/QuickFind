@@ -14,6 +14,7 @@ mod dates;
 mod filters;
 mod help;
 mod index;
+mod locale;
 mod platform;
 mod query;
 mod scan;
