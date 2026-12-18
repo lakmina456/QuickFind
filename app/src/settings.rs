@@ -34,6 +34,10 @@ pub struct Settings {
     pub skip_version: String,
     /// strftime pattern for dates; empty follows the Windows regional format.
     pub date_format: String,
+    /// Keep search history between runs, for this session only, or not at all.
+    pub history: crate::history::Mode,
+    /// Show earlier searches under the search box while typing.
+    pub suggest: bool,
 }
 
 impl Default for Settings {
@@ -59,6 +63,8 @@ impl Default for Settings {
             update_check: true,
             skip_version: String::new(),
             date_format: String::new(),
+            history: crate::history::Mode::Keep,
+            suggest: true,
         }
     }
 }
@@ -103,6 +109,8 @@ impl Settings {
                 "update_check" => s.update_check = b,
                 "skip_version" => s.skip_version = v.to_string(),
                 "date_format" => s.date_format = v.to_string(),
+                "history" => s.history = crate::history::Mode::from_setting(v),
+                "suggest" => s.suggest = b,
                 "drives_off" => s.drives_off = v.split(';').filter(|d| !d.is_empty()).map(String::from).collect(),
                 _ => {}
             }
@@ -144,6 +152,8 @@ impl Settings {
             ("update_check", f(self.update_check).to_string()),
             ("skip_version", self.skip_version.clone()),
             ("date_format", self.date_format.clone()),
+            ("history", self.history.as_setting().to_string()),
+            ("suggest", f(self.suggest).to_string()),
         ];
         let text: String = lines.iter().map(|(k, v)| format!("{k}={v}\n")).collect();
         if let Some(p) = file().parent() {

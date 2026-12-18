@@ -119,6 +119,8 @@ pub struct Extras {
     hotkey_seen: u64,
     /// Results table layout generation; bumping it fits the columns to the results again.
     pub table_gen: u64,
+    /// Whether the pointer was on the search box's suggestion list last frame (keeps it open for a click).
+    pub suggest_hover: bool,
 }
 
 /// One search tab: everything that makes up a search.
@@ -187,6 +189,7 @@ impl App {
             });
         }
         // Quiet check for a new release (never while taking screenshots).
+        let history = crate::history::load(settings.history);
         let updater = crate::update::Updater::start(cc.egui_ctx.clone(), settings.update_check && screenshot.is_none());
         App {
             index,
@@ -232,7 +235,7 @@ impl App {
             icons: Default::default(),
             size_f: 0,
             date_f: 0,
-            history: crate::history::load(),
+            history,
             task_tx,
             task_rx,
             tabs: vec![Tab::default()],
@@ -356,7 +359,7 @@ impl App {
 
     fn remember_query(&mut self) {
         let q = self.query.clone();
-        crate::history::push(&mut self.history, &q);
+        crate::history::push(&mut self.history, &q, self.settings.history);
     }
 
     /// Ready-made searches: biggest files/folders, duplicates, empty folders, changed today.
@@ -815,6 +818,10 @@ impl App {
 impl eframe::App for App {
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
         crate::tray::remove();
+        if self.settings.history.effective() != crate::history::Mode::Keep {
+            self.history.clear();
+            crate::history::forget_file();
+        }
     }
 
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {

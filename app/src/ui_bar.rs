@@ -20,6 +20,57 @@ pub(super) const DATES: [(&str, &str); 4] =
     [("Any date", ""), ("Today", "dm:today"), ("This week", "dm:thisweek"), ("This month", "dm:thismonth")];
 
 impl App {
+    /// Earlier searches that continue what is being typed, in a list under the search box.
+    /// A click or Tab puts the top (or clicked) one in the box.
+    fn suggestions(&mut self, ui: &egui::Ui, resp: &egui::Response, pal: Pal) {
+        let ctx = ui.ctx().clone();
+        let mode = self.settings.history.effective();
+        let showing =
+            (resp.has_focus() || resp.lost_focus() || self.ext.suggest_hover) && self.settings.suggest && mode != crate::history::Mode::Off;
+        let items: Vec<String> = if showing {
+            crate::history::suggestions(&self.history, &self.query, 6).into_iter().map(String::from).collect()
+        } else {
+            Vec::new()
+        };
+        if items.is_empty() {
+            self.ext.suggest_hover = false;
+            return;
+        }
+        let mut picked: Option<String> = None;
+        // Tab moves focus away before this runs; take it back and accept the top suggestion.
+        if resp.lost_focus() && ctx.input(|i| i.key_pressed(egui::Key::Tab) && !i.modifiers.shift) {
+            picked = Some(items[0].clone());
+        }
+        let width = resp.rect.width() + 40.0;
+        let area = egui::Area::new(egui::Id::new("search-suggestions"))
+            .order(egui::Order::Foreground)
+            .fixed_pos(resp.rect.left_bottom() + vec2(-20.0, 12.0))
+            .show(&ctx, |ui| {
+                egui::Frame::popup(ui.style()).fill(pal.panel).show(ui, |ui| {
+                    ui.set_width(width);
+                    ui.label(RichText::new("Earlier searches  \u{00B7}  Tab accepts the first").size(11.5).color(pal.dim));
+                    for (i, h) in items.iter().enumerate() {
+                        let text = RichText::new(h.as_str()).font(theme::regular(14.0)).color(pal.text);
+                        let b = ui.add_sized([width, 26.0], egui::Button::new(text).frame(i == 0).fill(pal.hover));
+                        if b.clicked() {
+                            picked = Some(h.clone());
+                        }
+                    }
+                });
+            });
+        self.ext.suggest_hover = area.response.contains_pointer();
+        if let Some(q) = picked {
+            self.query = q;
+            self.ext.suggest_hover = false;
+            resp.request_focus();
+            if let Some(mut st) = egui::TextEdit::load_state(&ctx, resp.id) {
+                let end = egui::text::CCursor::new(self.query.chars().count());
+                st.cursor.set_char_range(Some(egui::text::CCursorRange::one(end)));
+                st.store(&ctx, resp.id);
+            }
+        }
+    }
+
     /// Custom caption: logo, name, menus | theme toggle, minimize, maximize, close.
     pub(super) fn title_bar(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         let pal = theme::get(ctx);
@@ -227,6 +278,7 @@ impl App {
                             if resp.gained_focus() || resp.changed() {
                                 self.results_focus = false;
                             }
+                            self.suggestions(ui, &resp, pal);
                         });
                     });
                 });

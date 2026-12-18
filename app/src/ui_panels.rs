@@ -52,6 +52,9 @@ impl App {
                     ui.label(RichText::new("Global hotkey").strong());
                     changed |= self.hotkey_options(ui, pal);
                     ui.add_space(8.0);
+                    ui.label(RichText::new("Search history").strong());
+                    changed |= self.history_options(ui, pal);
+                    ui.add_space(8.0);
                     ui.label(RichText::new("Updates").strong());
                     ui.horizontal(|ui| {
                         if ui.checkbox(&mut self.settings.update_check, "Check for updates automatically").changed() {
@@ -138,6 +141,36 @@ impl App {
     }
 
     /// The hotkey row in Options: on/off, a "press keys" box, Apply, and whether it works.
+    fn history_options(&mut self, ui: &mut egui::Ui, pal: theme::Pal) -> bool {
+        use crate::history::Mode;
+        let mut changed = false;
+        let forced = crate::policy::get_bool("DisableHistory") == Some(true);
+        ui.add_enabled_ui(!forced, |ui| {
+            let before = self.settings.history;
+            ui.horizontal(|ui| {
+                ui.radio_value(&mut self.settings.history, Mode::Keep, "Keep between runs");
+                ui.radio_value(&mut self.settings.history, Mode::Session, "Forget when QuickFind closes");
+                ui.radio_value(&mut self.settings.history, Mode::Off, "Don't keep");
+            });
+            if self.settings.history != before {
+                changed = true;
+                match self.settings.history {
+                    Mode::Keep => crate::history::save(&self.history),
+                    Mode::Session => crate::history::forget_file(),
+                    Mode::Off => {
+                        self.history.clear();
+                        crate::history::forget_file();
+                    }
+                }
+            }
+            changed |= ui.checkbox(&mut self.settings.suggest, "Suggest earlier searches while typing (Tab accepts)").changed();
+        });
+        if forced {
+            ui.label(RichText::new("Your administrator has turned search history off.").size(12.0).color(pal.dim));
+        }
+        changed
+    }
+
     fn hotkey_options(&mut self, ui: &mut egui::Ui, pal: theme::Pal) -> bool {
         let mut changed = false;
         if self.ext.hotkey_edit.is_empty() {

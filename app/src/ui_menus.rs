@@ -159,7 +159,9 @@ impl App {
             }
             ui.menu_button("History", |ui| {
                 let mut picked = None;
-                if self.history.is_empty() {
+                if self.settings.history.effective() == crate::history::Mode::Off {
+                    ui.label("History is turned off (Tools > Options > General)");
+                } else if self.history.is_empty() {
                     ui.label("No searches yet");
                 }
                 for h in self.history.iter().take(15) {
