@@ -15,3 +15,6 @@ build-activity.log
 agent-session.jsonl
 MECHANICS.md
 mechanics.json
+
+# Development screenshots stay out of the repository; product screenshots live in app/docs/
+app/shots/

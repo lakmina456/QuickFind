@@ -12,10 +12,12 @@ file-search program (its installed executable was examined without running it):
 - `investigation.cany/` (evidence, findings, journals), `capture/`, `checks/`, `inbox/`, `pinned/`
 - `craft.json`, `feed.json`, `questions.json`, `usage.json`, `build-activity.log`, `agent-session.jsonl`
 - `app/MECHANICS.md` and `app/mechanics.json`, a sheet of observed behaviour with addresses in that program
-- reference screenshots of that program in `app/shots/`
+- reference screenshots of that program in `app/shots/` (the rest of that folder, development screenshots, was removed in the clean-up too)
 - source comments that pointed to function addresses in that program
 
 ## What changed on the `enterprise-plan` branch
+
+- The earlier WPF prototype in `app/dotnet/` was removed; the Rust app replaced it. A copy is kept outside the repository with the other removed files.
 
 - All of the files above were removed from the working tree. A copy is kept outside the repository
   for the owner's records.
