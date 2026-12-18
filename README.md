@@ -198,6 +198,18 @@ QuickFind.exe -regex -search "^IMG_\d{4}\.jpg$"
 
 **Shortcuts:** `Ctrl+F` focus search · `Ctrl+K` palette · `Ctrl+T` new tab · `Ctrl+I` case · `Ctrl+B` whole word · `Ctrl+U` path · `Ctrl+M` accents · `Ctrl+R` regex · `Ctrl+Alt+Space` show or hide from anywhere
 
+### Command-line search (no window)
+
+The launch flags under [Install](#install) open the window. `--query` instead prints results in the terminal or a script, using the saved file list (the app must have built it once):
+
+```powershell
+QuickFind.exe --query "ext:pdf invoice" --limit 20
+QuickFind.exe -q "size:>1gb" --sort size --desc --json > big.json
+QuickFind.exe --help
+```
+
+Exit codes: `0` matches found, `1` no matches, `2` error.
+
 ---
 
 ## Tech stack
@@ -221,6 +233,7 @@ app/
 │  ├─ watch.rs       live file-system updates
 │  ├─ tray.rs        system tray and global hotkey
 │  ├─ update.rs      update check, verified download and install (GitHub Releases)
+│  ├─ cli.rs         command-line search (--query)
 │  └─ ui*.rs         window, tabs, results table, inspector, palette
 └─ assets/           icon and fonts
 ```
@@ -285,9 +298,7 @@ Ideas and bug reports are welcome. Open an [issue](https://github.com/lakmina456
 
 ## Contributing
 
-1. Fork the repo and create a branch: `git checkout -b feature/my-idea`
-2. Make your change and run `cargo test`
-3. Open a pull request
+See [CONTRIBUTING.md](CONTRIBUTING.md). How the code fits together is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), and changes are listed in [CHANGELOG.md](CHANGELOG.md).
 
 ---
 

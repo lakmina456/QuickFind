@@ -1,0 +1,36 @@
+# Changelog
+
+All notable changes to QuickFind. Versions follow [semantic versioning](https://semver.org).
+
+## Unreleased
+
+### Added
+- Search from the command line: `QuickFind.exe --query "..."` prints matches, or JSON with `--json`.
+- Pinned saved searches, opened with `Ctrl+1` to `Ctrl+9`, with import and export as JSON.
+- Suggestions from earlier searches while typing; history can be kept, kept for this session only, or turned off.
+- Zip is built in, and the last rename or move can be undone with `Ctrl+Z`.
+- A welcome page on first start, with example searches.
+- Zoom is remembered, and the theme can follow Windows.
+- "Fit columns to results", and long folder paths shortened in the middle.
+- Dates follow the Windows regional format.
+- The global hotkey can be changed in Options.
+- Log files, crash reports and Windows event log entries.
+- Group Policy settings for managed PCs.
+- Continuous integration, a supply-chain check and an SBOM in each release.
+- Docs: data locations, threat model, architecture, contributing guide.
+
+### Changed
+- The status bar and empty screens say plainly what QuickFind is doing.
+- The saved file list is checked before use; a damaged one is set aside and rebuilt.
+- A crash inside one search no longer breaks later searches.
+- Content search reads at most 2 MB of each file.
+- Full releases refuse to build unsigned.
+- Rename refuses to overwrite an existing file.
+
+### Removed
+- The old WPF prototype and development screenshots.
+- Study files about another program (kept outside the repository).
+
+## 0.2.1
+
+The last release before the enterprise plan. See the GitHub Releases page for earlier notes.
