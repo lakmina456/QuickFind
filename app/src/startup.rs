@@ -68,7 +68,9 @@ pub static MODE: std::sync::Mutex<&'static str> = std::sync::Mutex::new("");
 pub fn start_indexing(index: Arc<RwLock<Index>>, progress: Arc<Progress>, ctx: egui::Context, screenshot: bool) {
     std::thread::spawn(move || {
         let roots = scan::active_roots();
+        let t = std::time::Instant::now();
         if let Some(mut l) = index::load() {
+            crate::applog::info(format!("loaded saved index: {} entries in {} ms", l.entries.len(), t.elapsed().as_millis()));
             let mut live = index.write().unwrap();
             l.epoch = live.epoch + 1;
             *live = l;
@@ -87,7 +89,12 @@ pub fn start_indexing(index: Arc<RwLock<Index>>, progress: Arc<Progress>, ctx: e
             }
         }
         *MODE.lock().unwrap() = "Walk";
-        let _ = index::save(&index.read().unwrap());
+        crate::applog::info(format!(
+            "index ready: {} entries, {} s after start",
+            index.read().unwrap().entries.len(),
+            t.elapsed().as_secs()
+        ));
+        save_logged(&index.read().unwrap());
         crate::watch::start(index.clone(), roots, ctx.clone());
         // Save live changes now and then.
         let mut saved = index.read().unwrap().generation;
@@ -95,7 +102,7 @@ pub fn start_indexing(index: Arc<RwLock<Index>>, progress: Arc<Progress>, ctx: e
             std::thread::sleep(Duration::from_secs(600));
             let idx = index.read().unwrap();
             if idx.generation != saved && !progress.running.load(Ordering::Relaxed) {
-                let _ = index::save(&idx);
+                save_logged(&idx);
                 saved = idx.generation;
             }
         }
@@ -123,6 +130,13 @@ pub fn rebuild(index: Arc<RwLock<Index>>, progress: Arc<Progress>, ctx: egui::Co
     std::thread::spawn(move || {
         let roots = scan::active_roots();
         refresh(&index, &progress, &roots, &ctx);
-        let _ = index::save(&index.read().unwrap());
+        save_logged(&index.read().unwrap());
     });
+}
+
+/// Save the index, writing any failure to the log.
+fn save_logged(idx: &Index) {
+    if let Err(e) = index::save(idx) {
+        crate::applog::error(format!("could not save the index to {}: {e}", index::cache_path().display()));
+    }
 }

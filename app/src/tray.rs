@@ -61,6 +61,7 @@ unsafe fn apply_hotkey(hwnd: windows_sys::Win32::Foundation::HWND) {
             if RegisterHotKey(hwnd, 1, hk.mods | MOD_NOREPEAT, hk.vk) != 0 {
                 Some(Ok(label))
             } else {
+                crate::applog::warn(format!("hotkey {label} could not be registered; another app owns it"));
                 Some(Err(format!(
                     "{label} is already used by another app, so QuickFind can't use it. Pick another hotkey in Tools > Options."
                 )))

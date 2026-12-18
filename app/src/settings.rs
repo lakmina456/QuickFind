@@ -170,9 +170,10 @@ impl Settings {
     /// Register (or remove) the global hotkey as these settings say.
     pub fn apply_hotkey(&self) {
         let spec = if self.hotkey {
-            let keys = crate::hotkey::parse(&self.hotkey_keys)
-                .map(|hk| (hk, self.hotkey_keys.clone()))
-                .unwrap_or_else(|_| (crate::hotkey::parse(crate::hotkey::DEFAULT).unwrap(), crate::hotkey::DEFAULT.to_string()));
+            let keys = crate::hotkey::parse(&self.hotkey_keys).map(|hk| (hk, self.hotkey_keys.clone())).unwrap_or_else(|e| {
+                crate::applog::warn(format!("hotkey setting not usable ({e}); using {}", crate::hotkey::DEFAULT));
+                (crate::hotkey::parse(crate::hotkey::DEFAULT).unwrap(), crate::hotkey::DEFAULT.to_string())
+            });
             Some(keys)
         } else {
             None

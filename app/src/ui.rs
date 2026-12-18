@@ -146,6 +146,10 @@ pub struct Batch {
 impl App {
     pub fn new(cc: &eframe::CreationContext<'_>, screenshot: Option<PathBuf>, start: StartOptions) -> Self {
         let mut app = Self::create(cc, screenshot);
+        if crate::applog::take_crash_notice().is_some() {
+            app.message =
+                Some(("QuickFind closed unexpectedly last time. A crash report is in Help > Open logs folder.".into(), Instant::now()));
+        }
         app.refresh_drives();
         start.apply(&mut app);
         app

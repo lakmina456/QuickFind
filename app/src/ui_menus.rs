@@ -209,6 +209,10 @@ impl App {
                     self.show_help = true;
                     ui.close_menu();
                 }
+                if ui.button("Open logs folder").on_hover_text("Logs and crash reports, for your support team").clicked() {
+                    crate::applog::open_dir();
+                    ui.close_menu();
+                }
                 if ui.button("Check for updates\u{2026}").clicked() {
                     self.check_for_updates();
                     ui.close_menu();

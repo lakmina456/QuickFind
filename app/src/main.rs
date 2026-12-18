@@ -1,8 +1,10 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 mod actions;
+mod applog;
 mod bookmarks;
 mod dates;
+mod eventlog;
 mod filters;
 mod help;
 mod history;
@@ -11,6 +13,7 @@ mod icons;
 mod index;
 mod locale;
 mod platform;
+mod policy;
 mod preview;
 mod query;
 mod scan;
@@ -31,6 +34,7 @@ use std::path::PathBuf;
 
 fn main() -> eframe::Result<()> {
     let args: Vec<String> = std::env::args().collect();
+    applog::init();
     if args.iter().any(|a| a == "--build-index") {
         // Scan every fixed drive, save the index, report and exit (no window).
         let start = std::time::Instant::now();
