@@ -50,6 +50,8 @@ pub struct Settings {
     pub telemetry: bool,
     /// Opt-in: send crash reports, with paths taken out.
     pub crash_upload: bool,
+    /// Custom actions, each "Name | command" (see custom.rs).
+    pub actions: Vec<String>,
 }
 
 impl Default for Settings {
@@ -83,6 +85,7 @@ impl Default for Settings {
             zoom: 1.0,
             telemetry: false,
             crash_upload: false,
+            actions: Vec::new(),
         }
     }
 }
@@ -157,6 +160,7 @@ impl Settings {
                 "zoom" => s.zoom = v.parse::<f32>().ok().filter(|z| z.is_finite()).unwrap_or(1.0).clamp(ZOOM_MIN, ZOOM_MAX),
                 "telemetry" => s.telemetry = b,
                 "crash_upload" => s.crash_upload = b,
+                "action" if crate::custom::parse_line(v).is_some() => s.actions.push(v.trim().to_string()),
                 "drives_off" => s.drives_off = v.split(';').filter(|d| !d.is_empty()).map(String::from).collect(),
                 _ => known -= 1,
             }
@@ -249,7 +253,11 @@ impl Settings {
             ("telemetry", f(self.telemetry).to_string()),
             ("crash_upload", f(self.crash_upload).to_string()),
         ];
-        lines.iter().map(|(k, v)| format!("{k}={v}\n")).collect()
+        let mut out: String = lines.iter().map(|(k, v)| format!("{k}={v}\n")).collect();
+        for a in &self.actions {
+            out.push_str(&format!("action={a}\n"));
+        }
+        out
     }
 
     /// Hand the indexing rules to the scanner.
@@ -310,6 +318,18 @@ mod tests {
         assert_eq!(b.exclude, "node_modules\nC:\\Temp");
         assert_eq!(b.hotkey_keys, "Ctrl+Shift+F");
         assert_eq!(b.skip_version, "1.0.0");
+    }
+
+    #[test]
+    fn custom_actions_survive_a_save() {
+        let s = Settings {
+            actions: vec!["VS Code | code {path}".into(), "Copy hash | certutil -hashfile {path} SHA256".into()],
+            ..Settings::default()
+        };
+        let (back, _) = Settings::parse(&s.to_text());
+        assert_eq!(back.actions, s.actions);
+        let (none, _) = Settings::parse("action=no bar here\n");
+        assert!(none.actions.is_empty());
     }
 
     #[test]

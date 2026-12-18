@@ -392,6 +392,39 @@ impl App {
                 note(ui, "A pattern such as %Y-%m-%d %H:%M. Leave it empty to follow the Windows regional format.");
                 f.changed |= ui.add(egui::TextEdit::singleline(&mut self.settings.date_format).desired_width(220.0)).changed();
                 ui.add_space(8.0);
+                ui.label(RichText::new("Custom actions").strong());
+                if crate::policy::is_set("DisableCustomActions") {
+                    note(ui, &crate::policy::note("DisableCustomActions"));
+                } else {
+                    note(
+                        ui,
+                        "One per line: a name, a bar, then the program to run, such as \
+                         Open in VS Code | code {path}. {path}, {folder}, {name} and {ext} are filled in for each selected file. \
+                         They show in the right-click menu and the command palette.",
+                    );
+                    let r = ui.add(
+                        egui::TextEdit::multiline(&mut self.actions_text)
+                            .code_editor()
+                            .desired_rows(4)
+                            .desired_width(f32::INFINITY)
+                            .hint_text("Open in VS Code | code {path}"),
+                    );
+                    if r.changed() {
+                        self.settings.actions = self
+                            .actions_text
+                            .lines()
+                            .filter(|l| crate::custom::parse_line(l).is_some())
+                            .map(|l| l.trim().to_string())
+                            .collect();
+                        crate::custom::set(&self.settings.actions);
+                        f.changed = true;
+                    }
+                    let bad = self.actions_text.lines().filter(|l| !l.trim().is_empty() && crate::custom::parse_line(l).is_none()).count();
+                    if bad > 0 {
+                        note(ui, &format!("{bad} line(s) need a name, a bar and a command, and are left out."));
+                    }
+                }
+                ui.add_space(8.0);
                 ui.label(RichText::new("Copy settings to another PC").strong());
                 note(ui, "Exports everything on these pages to a text file that QuickFind on another PC can import.");
                 ui.horizontal(|ui| {
@@ -437,9 +470,16 @@ impl App {
                 crate::frecency::set_mode(self.settings.history);
                 crate::update::Updater::set_auto(self.settings.update_check);
                 crate::telemetry::set(self.settings.telemetry, self.settings.crash_upload);
+                crate::custom::set(&self.settings.actions);
+                self.actions_text = self.settings.actions.join("\n");
                 self.settings.apply_rules();
                 self.settings.apply_hotkey();
-                "Settings imported. Indexing changes take effect when the index is rebuilt.".to_string()
+                match self.settings.actions.len() {
+                    0 => "Settings imported. Indexing changes take effect when the index is rebuilt.".to_string(),
+                    n => format!(
+                        "Settings imported, with {n} custom action(s). Check what they run in Options \u{2192} Advanced before you use them."
+                    ),
+                }
             }
             Err(e) => format!("Could not import settings: {e}"),
         };
@@ -689,7 +729,7 @@ const OPTION_PAGES: [(&str, &str); 8] = [
         "history searches suggestions opened often frecency data folder profile sends nothing privacy telemetry usage crash reports",
     ),
     ("Updates", "updates check version release automatically"),
-    ("Advanced", "date format time pattern export import copy settings another pc backup"),
+    ("Advanced", "date format time pattern export import copy settings another pc backup custom actions command program open in editor"),
 ];
 
 /// Keys in the main window, for the Shortcuts page.

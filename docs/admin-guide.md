@@ -52,7 +52,7 @@ On macOS and Linux the same names are read from `/etc/quickfind/policy.json`, fo
 - A copy in Program Files that our own setup did not install (for example from an MSI) never replaces
   itself; it shows the release page only, and your deployment tool installs the update.
 
-`DisableCustomActions` is reserved for a feature planned for 1.0 and has no effect yet.
+`DisableCustomActions` set to 1 hides the custom actions users define in Options → Advanced and stops them from running.
 
 ### Usage counts and crash reports
 

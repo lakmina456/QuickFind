@@ -95,6 +95,7 @@ QuickFind is the opposite:
 - **Inspector** pane with file details and previews of pictures, PDFs, text and (through the Windows preview handlers) Word, Excel, PowerPoint and Outlook files, plus *Open*, *Show in folder* and *Copy path*
 - **Export** results to CSV
 - **Command palette** (`Ctrl+K`)
+- **Custom actions** in Options → Advanced, such as `Open in VS Code | code {path}`, listed in the right-click menu and the command palette
 - Sort by any column, show or hide columns, comfortable or compact rows
 
 **Native Windows integration**

@@ -30,6 +30,7 @@ pub(super) enum Cmd {
     Zip,
     Batch,
     CheckUpdates,
+    Custom(usize),
 }
 
 const COMMANDS: &[(&str, &str, Cmd)] = &[
@@ -212,8 +213,10 @@ impl App {
             }
         });
         let q = self.palette_query.trim().to_lowercase();
+        let mut all: Vec<(String, &str, Cmd)> = COMMANDS.iter().map(|&(t, h, c)| (t.to_string(), h, c)).collect();
+        all.extend(crate::custom::names().into_iter().enumerate().map(|(n, name)| (name, "Action on selection", Cmd::Custom(n))));
         let hits: Vec<usize> =
-            COMMANDS.iter().enumerate().filter(|(_, c)| q.is_empty() || c.0.to_lowercase().contains(&q)).map(|(i, _)| i).collect();
+            all.iter().enumerate().filter(|(_, c)| q.is_empty() || c.0.to_lowercase().contains(&q)).map(|(i, _)| i).collect();
         let (down, up, enter, esc) = ctx.input(|i| {
             (
                 i.key_pressed(egui::Key::ArrowDown),
@@ -262,7 +265,7 @@ impl App {
                         ui.add_space(10.0);
                         egui::ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
                             for (n, &i) in hits.iter().enumerate() {
-                                let (title, hint, _) = COMMANDS[i];
+                                let (title, hint) = (all[i].0.as_str(), all[i].1);
                                 let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 32.0), Sense::click());
                                 if n == self.palette_idx || resp.hovered() {
                                     ui.painter().rect_filled(rect, 8.0, pal.sel);
@@ -299,7 +302,7 @@ impl App {
             });
         if let Some(i) = run {
             self.show_palette = false;
-            self.run_command(ctx, COMMANDS[i].2);
+            self.run_command(ctx, all[i].2);
         }
     }
 
@@ -323,6 +326,7 @@ impl App {
             Cmd::Export => self.export(),
             Cmd::Help => self.show_help = true,
             Cmd::CheckUpdates => self.check_for_updates(),
+            Cmd::Custom(n) => self.run_custom(n),
             Cmd::Accent(id) => {
                 self.settings.accent = id.to_string();
                 theme::apply(ctx, self.settings.dark, id);

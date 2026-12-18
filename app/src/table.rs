@@ -48,6 +48,8 @@ pub enum RowAction {
     CopyTo(u32),
     MoveTo(u32),
     Properties(u32),
+    /// A custom action from Options, by its place in the list.
+    Custom(u32, usize),
     Sort(SortKey),
     /// Double-click on the Name or Location header: fit the columns to the results again.
     FitColumns,
@@ -353,6 +355,13 @@ fn context_menu(ui: &mut egui::Ui, id: u32, actions: &mut Vec<RowAction>) {
     item(ui, "Open", "Enter", true, RowAction::Open(id));
     item(ui, "Open with\u{2026}", "", false, RowAction::OpenWith(id));
     item(ui, "Open path", "", false, RowAction::OpenPath(id));
+    let custom = crate::custom::names();
+    if !custom.is_empty() {
+        ui.separator();
+        for (n, name) in custom.iter().enumerate() {
+            item(ui, name, "", false, RowAction::Custom(id, n));
+        }
+    }
     ui.separator();
     item(ui, "Copy file(s)", "", false, RowAction::CopyFiles(id));
     item(ui, "Copy full name", "Ctrl+C", false, RowAction::CopyFull(id));

@@ -35,6 +35,7 @@ service, no listening port, and no shared machine-wide data.
 | T10 | Supply chain | A vulnerable, yanked or wrongly licensed crate | `cargo deny` in CI and before each release; SBOM attached to each release | Done (0.3) |
 | T11 | Logs | Paths in logs or crash reports passed on by users | Logs stay local; no automatic upload; DATA.md lists what they contain | Done (0.3) |
 | T12 | Telemetry | Usage counts or crash reports reveal what a user has on disk | Off by default; HTTPS only, to a policy or build-time address; counts carry no names, text or identifier; paths removed from crash reports before sending; `DisableTelemetry` policy | Done |
+| T13 | Custom actions | A file name adds arguments to a user's command, or an imported settings file brings a harmful command | Commands run directly with no shell; each word is filled in on its own, so a file name stays one argument; import says how many actions it brought and where to check them; at most 20 files per run; `DisableCustomActions` policy | Done |
 
 ## Out of scope
 

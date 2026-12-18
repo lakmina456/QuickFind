@@ -73,6 +73,8 @@ pub struct App {
     show_options: bool,
     opt_tab: u8,
     opt_find: String,
+    /// The custom actions box in Options, one "Name | command" per line.
+    actions_text: String,
     focus_search: bool,
     title: String,
     screenshot: Option<PathBuf>,
@@ -189,6 +191,7 @@ impl App {
         let (task_tx, task_rx) = channel();
         search::spawn(index.clone(), req_rx, rep_tx, cc.egui_ctx.clone());
         start_indexing(index.clone(), progress.clone(), cc.egui_ctx.clone(), screenshot.is_some());
+        crate::custom::set(&settings.actions);
         if screenshot.is_none() {
             settings.apply_hotkey();
             crate::telemetry::set(settings.telemetry, settings.crash_upload);
@@ -242,6 +245,7 @@ impl App {
             show_options: false,
             opt_tab: 0,
             opt_find: String::new(),
+            actions_text: settings.actions.join("\n"),
             focus_search: true,
             title: String::new(),
             screenshot,
@@ -690,6 +694,13 @@ impl App {
                 }
             }
             RowAction::Zip(id) => self.zip_selection(id),
+            RowAction::Custom(id, n) => {
+                if !self.selected.contains(&id) {
+                    self.selected.clear();
+                    self.selected.insert(id);
+                }
+                self.run_custom(n);
+            }
             RowAction::BatchRename(id) => {
                 let paths = if self.selected.contains(&id) { self.selected_paths() } else { vec![self.entry_text(id, 0)] };
                 self.batch = Some(Batch { paths, find: String::new(), with: String::new(), number: true });
@@ -962,6 +973,19 @@ impl App {
 }
 
 /// Open a file and remember it, so files opened often rank higher.
+impl App {
+    /// Run custom action `n` on the selected files.
+    pub(super) fn run_custom(&mut self, n: usize) {
+        let paths = self.selected_paths();
+        let msg = if paths.is_empty() {
+            "Select one or more files first".to_string()
+        } else {
+            crate::custom::run(n, &paths).unwrap_or_else(|e| e)
+        };
+        self.message = Some((msg, Instant::now()));
+    }
+}
+
 pub(crate) fn open(path: &str) {
     crate::telemetry::count(crate::telemetry::Event::Open);
     crate::frecency::record(path);
