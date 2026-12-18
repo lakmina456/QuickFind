@@ -264,8 +264,8 @@ impl<'a> TableView<'a> {
                 let (text, font) = match key {
                     SortKey::Size => (size_text(e.size, e.is_dir()), theme::regular(12.0)),
                     SortKey::Extension => (self.index.extension(e).to_lowercase(), theme::regular(13.0)),
-                    SortKey::Modified => (format_filetime(e.mtime), theme::regular(12.0)),
-                    SortKey::Created => (format_filetime(e.ctime), theme::regular(12.0)),
+                    SortKey::Modified => (format_filetime(e.mtime()), theme::regular(12.0)),
+                    SortKey::Created => (format_filetime(e.ctime()), theme::regular(12.0)),
                     _ => (attrib_text(e.attrs), theme::mono(12.0)),
                 };
                 let layout = if col.right { Layout::right_to_left(Align::Center) } else { Layout::left_to_right(Align::Center) };

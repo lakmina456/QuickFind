@@ -300,8 +300,8 @@ fn sort(idx: &Index, q: &Query, ids: &mut [u32], key: SortKey, ascending: bool, 
             size(e(a)).cmp(&size(e(b)))
         }),
         SortKey::Extension => ids.par_sort_by(|a, b| idx.extension(e(a)).to_lowercase().cmp(&idx.extension(e(b)).to_lowercase())),
-        SortKey::Modified => ids.par_sort_by_key(|a| e(a).mtime),
-        SortKey::Created => ids.par_sort_by_key(|a| e(a).ctime),
+        SortKey::Modified => ids.par_sort_by_key(|a| e(a).mtime()),
+        SortKey::Created => ids.par_sort_by_key(|a| e(a).ctime()),
         SortKey::Attributes => ids.par_sort_by_key(|a| e(a).attrs),
     }
     if !ascending {
@@ -360,12 +360,20 @@ mod bench {
         let t = Instant::now();
         let idx = synthetic(n);
         let order = name_order(&idx);
+        let records = idx.entries.capacity() * std::mem::size_of::<Entry>();
+        let dirs: usize = idx.dirs.iter().map(|d| d.path.len() + d.fold.len() + std::mem::size_of_val(d)).sum();
+        let total = records + idx.names.capacity() + dirs + order.capacity() * 4;
         println!(
-            "built {} entries in {} ms, {} bytes of names, {} bytes per entry record",
+            "built {} entries in {} ms, {} bytes per entry record, about {} bytes per entry in all \
+             (records {} MB, names {} MB, folders {} MB, name order {} MB)",
             idx.entries.len(),
             t.elapsed().as_millis(),
-            idx.names.len(),
-            std::mem::size_of::<Entry>()
+            std::mem::size_of::<Entry>(),
+            total / idx.entries.len().max(1),
+            records >> 20,
+            idx.names.capacity() >> 20,
+            dirs >> 20,
+            (order.capacity() * 4) >> 20
         );
         let opts = crate::query::Options::default();
         let queries = [

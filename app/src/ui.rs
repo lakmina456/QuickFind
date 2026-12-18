@@ -995,6 +995,7 @@ impl eframe::App for App {
         if ctx.input(|i| i.viewport().close_requested()) && self.settings.background && !self.quitting && self.screenshot.is_none() {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
             ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(true));
+            crate::platform::trim_soon();
         }
         let title = if self.query.is_empty() { APP_NAME.to_string() } else { format!("{} - {APP_NAME}", self.query) };
         if title != self.title {

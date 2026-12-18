@@ -21,8 +21,10 @@ pub struct Entry {
     /// Path id of this entry when it is a folder.
     pub self_dir: u32,
     pub size: u64,
-    pub mtime: u64,
-    pub ctime: u64,
+    /// Modified and created times in whole seconds since 1970 (0: unknown). Kept as 4 bytes each
+    /// rather than an 8-byte FILETIME: 8 bytes less per entry, and nothing shown needs finer.
+    mtime: u32,
+    ctime: u32,
     pub attrs: u32,
     pub children: u32,
     pub deleted: bool,
@@ -51,12 +53,24 @@ impl Entry {
             dir,
             self_dir,
             size,
-            mtime,
-            ctime,
+            mtime: to_secs(mtime),
+            ctime: to_secs(ctime),
             attrs,
             children: 0,
             deleted: false,
         }
+    }
+    /// Modified time as a FILETIME (100 ns ticks since 1601), to the second; 0 when unknown.
+    pub fn mtime(&self) -> u64 {
+        from_secs(self.mtime)
+    }
+    /// Created time as a FILETIME, to the second; 0 when unknown.
+    pub fn ctime(&self) -> u64 {
+        from_secs(self.ctime)
+    }
+    pub fn set_times(&mut self, mtime: u64, ctime: u64) {
+        self.mtime = to_secs(mtime);
+        self.ctime = to_secs(ctime);
     }
     pub fn is_dir(&self) -> bool {
         self.self_dir != NONE || self.attrs & ATTR_DIRECTORY != 0
@@ -65,6 +79,25 @@ impl Entry {
     pub fn rebase(&mut self, by: u32) {
         self.name_off += by;
         self.fold_off += by;
+    }
+}
+
+/// Seconds between 1601-01-01 (FILETIME's start) and 1970-01-01.
+const UNIX_FROM_1601: u64 = 11_644_473_600;
+
+/// FILETIME to seconds since 1970, 0 for unknown; earlier times become 1970, later than 2106 the last second.
+fn to_secs(ft: u64) -> u32 {
+    if ft == 0 {
+        return 0;
+    }
+    (ft / 10_000_000).saturating_sub(UNIX_FROM_1601).clamp(1, u32::MAX as u64) as u32
+}
+
+fn from_secs(s: u32) -> u64 {
+    if s == 0 {
+        0
+    } else {
+        (s as u64 + UNIX_FROM_1601) * 10_000_000
     }
 }
 
@@ -340,8 +373,8 @@ pub fn save_to(index: &Index, path: &std::path::Path) -> std::io::Result<()> {
             w.write_all(&e.dir.to_le_bytes())?;
             w.write_all(&e.self_dir.to_le_bytes())?;
             w.write_all(&e.size.to_le_bytes())?;
-            w.write_all(&e.mtime.to_le_bytes())?;
-            w.write_all(&e.ctime.to_le_bytes())?;
+            w.write_all(&e.mtime().to_le_bytes())?;
+            w.write_all(&e.ctime().to_le_bytes())?;
             w.write_all(&e.attrs.to_le_bytes())?;
             w.write_all(&[0u8])?;
             write_str(&mut w, index.name(e))?;
@@ -473,6 +506,24 @@ fn read_str(r: &mut impl Read) -> Option<String> {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+
+    #[test]
+    fn entry_record_stays_small() {
+        // 3 million entries at 48 bytes is 144 MB of records; watch this when adding fields.
+        assert!(std::mem::size_of::<Entry>() <= 48, "Entry is {} bytes", std::mem::size_of::<Entry>());
+    }
+
+    #[test]
+    fn times_keep_the_second() {
+        let mut names = String::new();
+        let ft = 133_500_000_123_456_789; // a date in 2024, with sub-second ticks
+        let e = Entry::new(&mut names, "a", NONE, NONE, 1, ft, 0, 0);
+        assert_eq!(e.mtime(), ft / 10_000_000 * 10_000_000);
+        assert_eq!(e.ctime(), 0, "unknown stays unknown");
+        let old = Entry::new(&mut names, "b", NONE, NONE, 1, 5, u64::MAX, 0);
+        assert_eq!(old.mtime(), UNIX_FROM_1601 * 10_000_000 + 10_000_000, "before 1970 becomes 1970");
+        assert_eq!(old.ctime(), (u32::MAX as u64 + UNIX_FROM_1601) * 10_000_000);
+    }
 
     /// A two-entry index (C:\Docs and a file in it) for tests elsewhere too.
     /// A Windows-style test path in this system's form ("C:\\Docs" is "/Docs" elsewhere).

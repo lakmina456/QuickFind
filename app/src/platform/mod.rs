@@ -42,6 +42,14 @@ pub fn data_dir() -> std::path::PathBuf {
     data_base().unwrap_or_else(std::env::temp_dir).join(APP_DIR)
 }
 
+/// Trim memory a moment after the window hides (once it has stopped drawing).
+pub fn trim_soon() {
+    std::thread::spawn(|| {
+        std::thread::sleep(std::time::Duration::from_secs(3));
+        trim_working_set();
+    });
+}
+
 pub fn thousands(n: u64) -> String {
     crate::locale::thousands(n)
 }

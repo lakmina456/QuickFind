@@ -138,7 +138,8 @@ Query latency over the full 3.2 M-entry index:
 > Results vary with hardware, drive speed and how many files you have. Memory grows roughly in proportion to the number of indexed files and folders. Reproduce these numbers yourself with `QuickFind.exe --build-index`.
 
 ### Why it stays lean
-- The index is a **compact in-memory table** of fixed-size entries pointing into one shared string buffer, with no per-file heap allocation.
+- The index is a **compact in-memory table** of fixed-size entries (48 bytes each) pointing into one shared string buffer, with no per-file heap allocation. Times are kept to the second in 4 bytes each; this came after the memory figure above was measured and should take about 25 MB off it for 3.2 million files (not yet measured on Windows). `cargo test --release -- --ignored --nocapture query_benchmark` prints the bytes per entry.
+- When the window is hidden to the tray, QuickFind hands its memory pages back to Windows; they come back quickly when it is shown again.
 - Directory scanning is **parallel** (rayon), and the cache loads from a single binary file.
 - The UI is an immediate-mode GPU renderer, so there is no web view and no runtime to ship.
 - Only the visible rows are drawn, so a million results scroll as smoothly as ten.

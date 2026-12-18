@@ -25,6 +25,7 @@ pub fn on_hotkey(ctx: &egui::Context) {
     if LAUNCHER_OPEN.load(Ordering::Relaxed) {
         LAUNCHER_OPEN.store(false, Ordering::Relaxed);
         ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
+        crate::platform::trim_soon();
         return;
     }
     ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(SIZE));
@@ -135,6 +136,7 @@ impl App {
         LAUNCHER_OPEN.store(false, Ordering::Relaxed);
         self.launch.had_focus = false;
         ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
+        crate::platform::trim_soon();
     }
 
     /// Back to the full window, keeping the search.

@@ -275,7 +275,7 @@ impl App {
         for &i in &self.ids {
             let Some(e) = idx.entries.get(i as usize) else { continue };
             let size = if e.is_dir() { String::new() } else { e.size.to_string() };
-            out.push_str(&format!("\"{}\",{},{},{},{}\r\n", idx.full_path(e).replace('"', "\"\""), size, e.mtime, e.ctime, e.attrs));
+            out.push_str(&format!("\"{}\",{},{},{},{}\r\n", idx.full_path(e).replace('"', "\"\""), size, e.mtime(), e.ctime(), e.attrs));
         }
         let msg = match std::fs::write(&path, out) {
             Ok(_) => format!("Exported {} results", thousands(self.ids.len() as u64)),

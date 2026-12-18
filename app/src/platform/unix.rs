@@ -93,6 +93,9 @@ fn opener() -> &'static str {
     }
 }
 
+/// Nothing to do outside Windows.
+pub fn trim_working_set() {}
+
 pub fn open(path: &str) {
     let _ = std::process::Command::new(opener()).arg(path).spawn();
 }

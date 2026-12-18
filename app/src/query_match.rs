@@ -158,7 +158,7 @@ fn term_match(t: &Term, idx: &Index, e: &Entry) -> bool {
         Term::Size(lo, hi) => !e.is_dir() && e.size >= *lo && e.size <= *hi,
         Term::SizeUnknown => e.is_dir(),
         Term::Date { created, lo, hi } => {
-            let ft = if *created { e.ctime } else { e.mtime };
+            let ft = if *created { e.ctime() } else { e.mtime() };
             if ft == 0 {
                 return false;
             }

@@ -229,8 +229,7 @@ fn apply(idx: &mut Index, lookup: &mut HashMap<Box<str>, u32>, batch: HashSet<St
                 if let Some(i) = existing {
                     let e = &mut idx.entries[i];
                     e.size = if is_dir { NO_SIZE } else { md.len() };
-                    e.mtime = mtime;
-                    e.ctime = ctime;
+                    e.set_times(mtime, ctime);
                     e.attrs = attrs | if is_dir { ATTR_DIRECTORY } else { 0 };
                     if let Some((_, name)) = split(path) {
                         if idx.name(&idx.entries[i]) != name {

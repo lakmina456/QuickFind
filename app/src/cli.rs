@@ -134,8 +134,8 @@ pub fn main(args: &[String]) -> i32 {
                     "name": idx.name(e),
                     "folder": e.is_dir(),
                     "size": if e.is_dir() { serde_json::Value::Null } else { e.size.into() },
-                    "modified": iso(e.mtime),
-                    "created": iso(e.ctime),
+                    "modified": iso(e.mtime()),
+                    "created": iso(e.ctime()),
                     "attributes": e.attrs,
                 })
             })

@@ -49,6 +49,15 @@ fn shell(verb: &str, path: &str) {
     }
 }
 
+/// Hand this process's memory pages back to Windows while the window is hidden. They come back
+/// from the standby list on next use, so showing the window again stays quick.
+pub fn trim_working_set() {
+    use windows_sys::Win32::System::Threading::{GetCurrentProcess, SetProcessWorkingSetSize};
+    unsafe {
+        SetProcessWorkingSetSize(GetCurrentProcess(), usize::MAX, usize::MAX);
+    }
+}
+
 pub fn open(path: &str) {
     shell("open", path);
 }

@@ -75,8 +75,8 @@ pub fn build(idx: &Index, id: u32, ctx: &egui::Context) -> Option<Preview> {
     } else {
         rows.push(("Size", format!("{}  ({} bytes)", human_size(e.size), crate::platform::thousands(e.size))));
     }
-    rows.push(("Modified", format_filetime(e.mtime)));
-    rows.push(("Created", format_filetime(e.ctime)));
+    rows.push(("Modified", format_filetime(e.mtime())));
+    rows.push(("Created", format_filetime(e.ctime())));
     rows.push(("Location", idx.dir_path(e).to_string()));
     let attrs = attrib_text(e.attrs);
     if !attrs.is_empty() {
