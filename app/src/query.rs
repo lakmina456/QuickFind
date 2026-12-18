@@ -494,7 +494,7 @@ fn parse_compare(arg: &str, value: impl Fn(&str) -> Option<(u64, u64)>) -> Optio
     value(a)
 }
 
-/// size: keywords and values (see MECHANICS.md, sub_140055200).
+/// size: a band name (empty, tiny, small, medium, large, huge, gigantic), "unknown", or a number with a unit.
 fn parse_size(arg: &str) -> Option<Term> {
     let a = arg.trim().to_ascii_lowercase();
     if a == "unknown" {

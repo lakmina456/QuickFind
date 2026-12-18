@@ -79,7 +79,6 @@ struct Col {
 impl<'a> TableView<'a> {
     pub fn show(&self, ui: &mut egui::Ui, actions: &mut Vec<RowAction>) {
         let c = self.columns;
-        // Name and Location share the free width 1.2 : 1.8, like the original's star columns.
         let fixed = 24.0
             + if c.size { 100.0 } else { 0.0 }
             + if c.extension { 64.0 } else { 0.0 }
@@ -193,7 +192,7 @@ impl<'a> TableView<'a> {
             });
     }
 
-    /// Rounded selection / hover band across the row (4px side margin, like the original's rows).
+    /// Rounded selection / hover band across the row, with a 4px side margin.
     fn paint_row_bg(&self, ui: &mut egui::Ui, i: usize, n: usize, selected: bool, table_x: egui::Rangef) {
         let r = ui.max_rect();
         let hovered = ui.input(|inp| inp.pointer.hover_pos().is_some_and(|p| r.y_range().contains(p.y) && table_x.contains(p.x)));
@@ -342,7 +341,7 @@ fn context_menu(ui: &mut egui::Ui, id: u32, actions: &mut Vec<RowAction>) {
     item(ui, "Properties", "Alt+Enter", false, RowAction::Properties(id));
 }
 
-/// The name with every search term marked (highlight colours of the original).
+/// The name with every search term marked.
 fn name_job(name: &str, terms: &[String], font: egui::FontId, pal: &Pal) -> LayoutJob {
     let lower = name.to_ascii_lowercase();
     let mut ranges: Vec<(usize, usize)> = Vec::new();

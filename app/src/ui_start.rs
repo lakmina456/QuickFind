@@ -1,10 +1,10 @@
-//! Command-line options, as in the original (-search, -filter, -sort, -case, -matchpath ...).
+//! Command-line options (-search, -filter, -sort, -case, -matchpath ...).
 
 use super::App;
 use crate::filters::FILTERS;
 use crate::search::SortKey;
 
-/// Command-line options, as in the original (-search, -filter, -case, -matchpath ...).
+/// Command-line options (-search, -filter, -case, -matchpath ...).
 #[derive(Default)]
 pub struct StartOptions {
     pub search: Option<String>,

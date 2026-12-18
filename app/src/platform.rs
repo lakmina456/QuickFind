@@ -57,7 +57,7 @@ pub fn thousands(n: u64) -> String {
     crate::locale::thousands(n)
 }
 
-/// Size column text: KB rounded up (estimated, see MECHANICS.md).
+/// Size column text: KB rounded up.
 pub fn size_text(size: u64, is_dir: bool) -> String {
     if size == crate::index::NO_SIZE {
         return String::new();

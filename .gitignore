@@ -1,2 +1,17 @@
 target/
 dist/
+
+# Working files of tools and studies; never part of the product
+*.cany/
+capture/
+checks/
+inbox/
+pinned/
+craft.json
+feed.json
+questions.json
+usage.json
+build-activity.log
+agent-session.jsonl
+MECHANICS.md
+mechanics.json

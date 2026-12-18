@@ -13,7 +13,7 @@ impl App {
         self.drive_labels = crate::scan::active_roots().into_iter().map(|r| (r.clone(), crate::sysinfo::volume_label(&r))).collect();
     }
 
-    /// Title and message for the empty results card, following the original's rules.
+    /// Title and message for the empty results card, by what the search and index are doing.
     fn overlay(&self) -> Option<(String, String)> {
         if !self.ids.is_empty() || self.shown_serial < self.serial {
             return None;
