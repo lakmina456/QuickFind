@@ -62,7 +62,7 @@ pub fn setup_style(ctx: &egui::Context, dark: bool, accent: &str) {
     });
 }
 
-/// Where the index came from, shown at the right of the status bar.
+/// How current the index is, in plain words, shown at the right of the status bar.
 pub static MODE: parking_lot::Mutex<&'static str> = parking_lot::const_mutex("");
 
 /// Load the saved index (instant results), then refresh it from disk and watch for changes.
@@ -80,7 +80,7 @@ fn index_thread(index: Arc<RwLock<Index>>, progress: Arc<Progress>, ctx: egui::C
             l.epoch = live.epoch + 1;
             *live = l;
             drop(live);
-            *MODE.lock() = "Cache";
+            *MODE.lock() = "showing the saved list while drives are checked";
             ctx.request_repaint();
             if screenshot {
                 return;
@@ -93,7 +93,7 @@ fn index_thread(index: Arc<RwLock<Index>>, progress: Arc<Progress>, ctx: egui::C
                 return;
             }
         }
-        *MODE.lock() = "Walk";
+        *MODE.lock() = "up to date, watching for changes";
         crate::applog::info(format!("index ready: {} entries, {} s after start", index.read().entries.len(), t.elapsed().as_secs()));
         save_logged(&index.read());
         crate::watch::start(index.clone(), roots, ctx.clone());
@@ -120,7 +120,7 @@ fn refresh(index: &Arc<RwLock<Index>>, progress: &Arc<Progress>, roots: &[String
     new_index.generation = live.generation + 1;
     *live = new_index;
     drop(live);
-    *MODE.lock() = "Walk";
+    *MODE.lock() = "up to date, watching for changes";
     ctx.request_repaint();
 }
 

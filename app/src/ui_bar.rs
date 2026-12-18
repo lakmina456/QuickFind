@@ -415,9 +415,9 @@ impl App {
         }
         let sel = self.selected.len();
         if indexed == 0 && running {
-            "Indexing\u{2026}".into()
+            "Reading your drives for the first time\u{2026}".into()
         } else if indexed == 0 && !loaded {
-            "Loading index\u{2026}".into()
+            "Loading the saved file list\u{2026}".into()
         } else if sel == 1 {
             "1 item selected".into()
         } else if sel > 1 {
@@ -432,11 +432,20 @@ impl App {
             }
             t
         } else if self.has_active_search() {
-            format!("{} of {} items", thousands(self.ids.len() as u64), thousands(indexed))
+            let n = self.ids.len() as u64;
+            let what = if n == 1 { "1 match".to_string() } else { format!("{} matches", thousands(n)) };
+            let time = if self.millis >= 1000 {
+                format!("  \u{b7}  {:.1} s", self.millis as f64 / 1000.0)
+            } else if self.millis > 0 {
+                format!("  \u{b7}  {} ms", self.millis)
+            } else {
+                String::new()
+            };
+            format!("{what} out of {} files and folders{time}", thousands(indexed))
         } else if self.ids.len() == 1 {
-            "1 item".into()
+            "1 file or folder".into()
         } else {
-            format!("{} items", thousands(self.ids.len().max(indexed as usize) as u64))
+            format!("{} files and folders", thousands(self.ids.len().max(indexed as usize) as u64))
         }
     }
 
@@ -453,10 +462,10 @@ impl App {
                     ui.add_space(10.0);
                     let cur = self.progress.current.lock().clone();
                     let label = if cur.is_empty() {
-                        "Indexing\u{2026}".to_string()
+                        "Reading drives\u{2026}".to_string()
                     } else {
                         let short: String = cur.chars().take(42).collect();
-                        format!("Indexing {short}{}", if cur.chars().count() > 42 { "\u{2026}" } else { "" })
+                        format!("Reading {short}{}", if cur.chars().count() > 42 { "\u{2026}" } else { "" })
                     };
                     ui.label(RichText::new(label).font(theme::regular(12.5)).color(pal.dim));
                     ui.add_space(10.0);
@@ -466,12 +475,18 @@ impl App {
                     ui.painter().circle_filled(r.center(), 4.0, pal.accent.gamma_multiply(a));
                 } else {
                     let indexed = self.indexed_count();
-                    let text = if indexed > 0 {
-                        format!("{} indexed  {}", thousands(indexed), crate::startup::MODE.lock())
+                    let mode = *crate::startup::MODE.lock();
+                    let text = if indexed > 0 && !mode.is_empty() {
+                        format!("{} in the list, {mode}", thousands(indexed))
+                    } else if indexed > 0 {
+                        format!("{} in the list", thousands(indexed))
                     } else {
-                        "Waiting for index\u{2026}".to_string()
+                        "Getting the file list ready\u{2026}".to_string()
                     };
-                    ui.label(RichText::new(text).font(theme::regular(12.5)).color(pal.dim));
+                    ui.label(RichText::new(text).font(theme::regular(12.5)).color(pal.dim)).on_hover_text(
+                        "QuickFind keeps a list of every file name on your drives so searches are instant. \
+                         It updates itself as files change.",
+                    );
                 }
             });
         });

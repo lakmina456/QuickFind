@@ -24,12 +24,12 @@ impl App {
         let q = self.query.trim();
         if running && indexed == 0 {
             return Some((
-                "Indexing your drives".into(),
-                "QuickFind is building a fast local catalog. Search will light up as soon as the first pass finishes.".into(),
+                "Reading your drives".into(),
+                "QuickFind is making a list of every file name on your drives. You can search as soon as the first pass finishes.".into(),
             ));
         }
         if !loaded && indexed == 0 {
-            return Some(("Loading index".into(), "Reading the cached catalog from disk\u{2026}".into()));
+            return Some(("Loading the saved file list".into(), "This takes a moment after each start\u{2026}".into()));
         }
         if indexed > 0 {
             return Some(if self.opts.regex && !q.is_empty() && self.error.is_some() {
