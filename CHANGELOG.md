@@ -18,6 +18,17 @@ All notable changes to QuickFind. Versions follow [semantic versioning](https://
 - Group Policy settings for managed PCs.
 - Continuous integration, a supply-chain check and an SBOM in each release.
 - Docs: data locations, threat model, architecture, contributing guide.
+- Windows, Linux and macOS builds checked in continuous integration, with a search benchmark.
+- Group Policy and Intune can lock settings, which Options shows with a lock; ADMX templates included.
+- Updates are checked for a valid signature before they run; policy can turn updates off, pin a version or point to an internal feed.
+- A per-machine MSI with documented properties, plus MSIX and winget templates.
+- Screen reader names for every control, and a keyboard focus ring.
+- Close spellings when few files match, and files you open often rank first.
+- The hotkey opens a compact search box with the top 8 results (Tab for the full window).
+- Drag results out to Explorer, Outlook or Teams.
+- Word, Excel, PowerPoint and Outlook previews through the Windows preview handlers.
+- Windows 11 snap layouts on the maximize button, and rounded window corners.
+- Options has eight pages, a settings search, and settings export and import.
 
 ### Changed
 - The status bar and empty screens say plainly what QuickFind is doing.
@@ -26,6 +37,9 @@ All notable changes to QuickFind. Versions follow [semantic versioning](https://
 - Content search reads at most 2 MB of each file.
 - Full releases refuse to build unsigned.
 - Rename refuses to overwrite an existing file.
+- Size and date filters are dropdowns beside the type pills, and active filters show as chips in the search box.
+- When Windows misses file changes, the affected folder is read again and the status bar says the index is catching up.
+- Each file uses 8 bytes less memory, and memory is handed back to Windows while QuickFind is hidden.
 
 ### Removed
 - The old WPF prototype and development screenshots.
