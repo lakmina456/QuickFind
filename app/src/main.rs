@@ -22,6 +22,7 @@ mod scan;
 mod search;
 mod settings;
 mod shell_preview;
+mod snap;
 mod startup;
 mod sysinfo;
 mod table;

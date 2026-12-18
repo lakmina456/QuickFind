@@ -965,6 +965,7 @@ impl eframe::App for App {
     }
 
     fn update(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
+        crate::snap::hook(ctx, frame);
         self.follow_display(ctx);
         if self.theme_dirty {
             theme::apply(ctx, self.settings.dark, &self.settings.accent);

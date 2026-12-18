@@ -101,7 +101,10 @@ impl App {
                     ctx.send_viewport_cmd(egui::ViewportCommand::Close);
                 }
                 let (glyph, tip) = if maximized { ("\u{E923}", "Restore") } else { ("\u{E922}", "Maximize") };
-                if caption(ui, &pal, glyph, size, hov, false, tip).clicked() {
+                let max = caption(ui, &pal, glyph, size, hov, false, tip);
+                // Windows handles this button itself (snap layouts), so it needs to know where it is.
+                crate::snap::set_max_button(max.rect, ctx.pixels_per_point());
+                if max.clicked() {
                     ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(!maximized));
                 }
                 if caption(ui, &pal, "\u{E921}", size, hov, false, "Minimize").clicked() {
@@ -520,9 +523,14 @@ fn progress_bar(ui: &mut egui::Ui, pal: &Pal, fraction: f32) {
 }
 
 /// One caption button (46x44): glyph, hover fill (red for close).
+fn glyph_is_maximize(glyph: &str) -> bool {
+    glyph == "\u{E922}" || glyph == "\u{E923}"
+}
+
 fn caption(ui: &mut egui::Ui, pal: &Pal, glyph: &str, size: egui::Vec2, hover: Color32, close: bool, tip: &str) -> egui::Response {
     let (rect, resp) = ui.allocate_exact_size(size, Sense::click());
-    let hovered = resp.hovered();
+    // Over the maximize button Windows keeps the mouse to itself, so it reports the hover.
+    let hovered = resp.hovered() || (glyph_is_maximize(glyph) && crate::snap::max_hovered());
     if hovered {
         ui.painter().rect_filled(rect, 0.0, hover);
     }
