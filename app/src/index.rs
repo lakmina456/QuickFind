@@ -259,22 +259,72 @@ pub fn strip_accent(c: char) -> char {
 }
 
 // ---------------------------------------------------------------- cache file
+//
+// index.bin layout (version 2):
+//   "QFIX0002", folder count u32, folder paths, entry count u32, entries,
+//   then a SHA-256 of every byte before it. Version 1 files ("QFIX0001",
+//   no checksum) still load. Anything that fails the checks is renamed to
+//   index.bad and the index is rebuilt from disk, with a notice.
 
-const MAGIC: &[u8; 8] = b"QFIX0001";
+const MAGIC_V1: &[u8; 8] = b"QFIX0001";
+const MAGIC: &[u8; 8] = b"QFIX0002";
+/// Smallest possible entry record: 4+4+8+8+8+4+1 bytes plus a 2-byte name length.
+const MIN_ENTRY: u64 = 39;
+
+/// Set when the saved index was damaged and had to be set aside (shown once in the UI).
+pub static DAMAGED_NOTICE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 pub fn cache_path() -> PathBuf {
     let base = std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(std::env::temp_dir);
     base.join("QuickFind").join("index.bin")
 }
 
+/// Writes through to `inner` and hashes every byte.
+struct HashWriter<W: Write> {
+    inner: W,
+    hash: sha2::Sha256,
+}
+
+impl<W: Write> Write for HashWriter<W> {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        use sha2::Digest;
+        let n = self.inner.write(buf)?;
+        self.hash.update(&buf[..n]);
+        Ok(n)
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.inner.flush()
+    }
+}
+
+/// Reads from `inner` and hashes every byte read.
+struct HashReader<R: Read> {
+    inner: R,
+    hash: sha2::Sha256,
+}
+
+impl<R: Read> Read for HashReader<R> {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        use sha2::Digest;
+        let n = self.inner.read(buf)?;
+        self.hash.update(&buf[..n]);
+        Ok(n)
+    }
+}
+
 pub fn save(index: &Index) -> std::io::Result<()> {
-    let path = cache_path();
+    save_to(index, &cache_path())
+}
+
+pub fn save_to(index: &Index, path: &std::path::Path) -> std::io::Result<()> {
+    use sha2::Digest;
     if let Some(p) = path.parent() {
         std::fs::create_dir_all(p)?;
     }
     let tmp = path.with_extension("tmp");
     {
-        let mut w = BufWriter::with_capacity(1 << 20, std::fs::File::create(&tmp)?);
+        let file = BufWriter::with_capacity(1 << 20, std::fs::File::create(&tmp)?);
+        let mut w = HashWriter { inner: file, hash: sha2::Sha256::new() };
         w.write_all(MAGIC)?;
         w.write_all(&(index.dirs.len() as u32).to_le_bytes())?;
         for d in &index.dirs {
@@ -297,55 +347,109 @@ pub fn save(index: &Index) -> std::io::Result<()> {
             w.write_all(&[0u8])?;
             write_str(&mut w, index.name(e))?;
         }
-        w.flush()?;
+        let digest = w.hash.finalize();
+        let mut file = w.inner;
+        file.write_all(&digest)?;
+        file.flush()?;
+        file.get_ref().sync_all()?;
     }
     std::fs::rename(tmp, path)
 }
 
 fn write_str(w: &mut impl Write, s: &str) -> std::io::Result<()> {
     let b = s.as_bytes();
-    let n = b.len().min(u16::MAX as usize);
+    let mut n = b.len().min(u16::MAX as usize);
+    while !s.is_char_boundary(n) {
+        n -= 1;
+    }
     w.write_all(&(n as u16).to_le_bytes())?;
     w.write_all(&b[..n])
 }
 
+/// Load the saved index. A missing file returns None quietly; a damaged one is
+/// renamed to index.bad, logged, flagged for the UI, and None is returned so
+/// the caller rebuilds.
 pub fn load() -> Option<Index> {
-    let f = std::fs::File::open(cache_path()).ok()?;
-    let mut r = BufReader::with_capacity(1 << 20, f);
-    let mut magic = [0u8; 8];
-    r.read_exact(&mut magic).ok()?;
-    if &magic != MAGIC {
+    let path = cache_path();
+    if !path.exists() {
         return None;
     }
+    match load_from(&path) {
+        Ok(i) => Some(i),
+        Err(why) => {
+            let bad = path.with_extension("bad");
+            let _ = std::fs::remove_file(&bad);
+            let _ = std::fs::rename(&path, &bad);
+            crate::applog::error(format!("saved index was damaged ({why}); moved to {} and rebuilding", bad.display()));
+            DAMAGED_NOTICE.store(true, std::sync::atomic::Ordering::SeqCst);
+            None
+        }
+    }
+}
+
+pub fn load_from(path: &std::path::Path) -> Result<Index, String> {
+    use sha2::Digest;
+    let f = std::fs::File::open(path).map_err(|e| e.to_string())?;
+    let len = f.metadata().map(|m| m.len()).unwrap_or(0);
+    let mut r = HashReader { inner: BufReader::with_capacity(1 << 20, f), hash: sha2::Sha256::new() };
+    let mut magic = [0u8; 8];
+    r.read_exact(&mut magic).map_err(|_| "file too short".to_string())?;
+    let checked = match &magic {
+        m if m == MAGIC => true,
+        m if m == MAGIC_V1 => false,
+        _ => return Err("unknown file format".into()),
+    };
+    let short = |what: &str| format!("file ends early in {what}");
     let mut index = Index::default();
-    let nd = read_u32(&mut r)?;
+    let nd = read_u32(&mut r).ok_or_else(|| short("header"))?;
+    if nd as u64 * 2 > len {
+        return Err(format!("folder count {nd} is larger than the file"));
+    }
     let mut paths = Vec::with_capacity(nd as usize);
     for _ in 0..nd {
-        paths.push(read_str(&mut r)?);
+        paths.push(read_str(&mut r).ok_or_else(|| short("folders"))?);
     }
     use rayon::prelude::*;
     index.dirs = paths.into_par_iter().map(|p| Dir { fold: fold(&p).into_boxed_str(), path: p.into_boxed_str(), entry: NONE }).collect();
-    let ne = read_u32(&mut r)?;
+    let ne = read_u32(&mut r).ok_or_else(|| short("header"))?;
+    if ne as u64 * MIN_ENTRY > len {
+        return Err(format!("entry count {ne} is larger than the file"));
+    }
     index.entries.reserve_exact(ne as usize);
     index.names.reserve(ne as usize * 24);
-    for _ in 0..ne {
-        let dir = read_u32(&mut r)?;
-        let self_dir = read_u32(&mut r)?;
-        let size = read_u64(&mut r)?;
-        let mtime = read_u64(&mut r)?;
-        let ctime = read_u64(&mut r)?;
-        let attrs = read_u32(&mut r)?;
+    let in_range = |id: u32| id == NONE || id < nd;
+    for n in 0..ne {
+        let dir = read_u32(&mut r).ok_or_else(|| short("entries"))?;
+        let self_dir = read_u32(&mut r).ok_or_else(|| short("entries"))?;
+        let size = read_u64(&mut r).ok_or_else(|| short("entries"))?;
+        let mtime = read_u64(&mut r).ok_or_else(|| short("entries"))?;
+        let ctime = read_u64(&mut r).ok_or_else(|| short("entries"))?;
+        let attrs = read_u32(&mut r).ok_or_else(|| short("entries"))?;
         let mut del = [0u8; 1];
-        r.read_exact(&mut del).ok()?;
-        let name = read_str(&mut r)?;
+        r.read_exact(&mut del).map_err(|_| short("entries"))?;
+        let name = read_str(&mut r).ok_or_else(|| short("entries"))?;
+        if !in_range(dir) || !in_range(self_dir) {
+            return Err(format!("entry {n} points at folder {dir}/{self_dir}, but there are only {nd}"));
+        }
         let mut e = Entry::new(&mut index.names, &name, dir, self_dir, size, mtime, ctime, attrs);
         e.deleted = del[0] != 0;
         index.entries.push(e);
     }
+    if checked {
+        let expect = r.hash.finalize();
+        let mut stored = [0u8; 32];
+        r.inner.read_exact(&mut stored).map_err(|_| "checksum missing".to_string())?;
+        if stored[..] != expect[..] {
+            return Err("checksum does not match".into());
+        }
+    }
+    if index.names.len() > u32::MAX as usize {
+        return Err("names too large".into());
+    }
     index.names.shrink_to_fit();
     index.finalize();
     index.ready = true;
-    Some(index)
+    Ok(index)
 }
 
 fn read_u32(r: &mut impl Read) -> Option<u32> {
@@ -365,4 +469,74 @@ fn read_str(r: &mut impl Read) -> Option<String> {
     let mut v = vec![0u8; n];
     r.read_exact(&mut v).ok()?;
     String::from_utf8(v).ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sample() -> Index {
+        let mut idx = Index::default();
+        idx.set_dir(0, "C:\\".into());
+        idx.set_dir(1, "C:\\Docs".into());
+        let docs = Entry::new(&mut idx.names, "Docs", 0, 1, 0, 1, 1, ATTR_DIRECTORY);
+        let file = Entry::new(&mut idx.names, "Café report.docx", 1, NONE, 1234, 5, 6, 0x20);
+        idx.entries = vec![docs, file];
+        idx.finalize();
+        idx
+    }
+
+    fn tmp(name: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("qf-test-{}-{name}", std::process::id()));
+        let _ = std::fs::create_dir_all(&d);
+        d.join("index.bin")
+    }
+
+    #[test]
+    fn round_trip() {
+        let p = tmp("rt");
+        save_to(&sample(), &p).unwrap();
+        let back = load_from(&p).unwrap();
+        assert_eq!(back.entries.len(), 2);
+        let f = back.entries.iter().find(|e| !e.is_dir()).unwrap();
+        assert_eq!(back.full_path(f), "C:\\Docs\\Café report.docx");
+        assert_eq!(f.size, 1234);
+    }
+
+    #[test]
+    fn damage_is_caught() {
+        let p = tmp("dmg");
+        save_to(&sample(), &p).unwrap();
+        let mut bytes = std::fs::read(&p).unwrap();
+        let mid = bytes.len() / 2;
+        bytes[mid] ^= 0xFF;
+        std::fs::write(&p, &bytes).unwrap();
+        assert!(load_from(&p).is_err());
+        // Truncated
+        std::fs::write(&p, &bytes[..bytes.len() - 40]).unwrap();
+        assert!(load_from(&p).is_err());
+        // Garbage
+        std::fs::write(&p, b"not an index at all").unwrap();
+        assert!(load_from(&p).is_err());
+    }
+
+    #[test]
+    fn bad_folder_ids_are_rejected() {
+        // A version 1 file (no checksum) whose entry points past the folder table.
+        let p = tmp("ids");
+        let mut b = Vec::new();
+        b.extend_from_slice(MAGIC_V1);
+        b.extend_from_slice(&1u32.to_le_bytes());
+        b.extend_from_slice(&3u16.to_le_bytes());
+        b.extend_from_slice(b"C:\\");
+        b.extend_from_slice(&1u32.to_le_bytes());
+        b.extend_from_slice(&7u32.to_le_bytes()); // dir 7: out of range
+        b.extend_from_slice(&NONE.to_le_bytes());
+        b.extend_from_slice(&[0u8; 8 * 3 + 4 + 1]);
+        b.extend_from_slice(&1u16.to_le_bytes());
+        b.extend_from_slice(b"x");
+        std::fs::write(&p, &b).unwrap();
+        let err = load_from(&p).err().unwrap();
+        assert!(err.contains("points at folder"), "{err}");
+    }
 }

@@ -531,8 +531,14 @@ impl App {
             .collect()
     }
 
-    /// Tell the user once when the global hotkey could not be registered.
-    fn hotkey_notice(&mut self) {
+    /// One-off messages from background work: a damaged index, a hotkey clash.
+    fn notices(&mut self) {
+        if crate::index::DAMAGED_NOTICE.swap(false, std::sync::atomic::Ordering::SeqCst) {
+            self.message = Some((
+                "The saved index was damaged, so QuickFind is rebuilding it. Results fill in as the scan runs.".into(),
+                Instant::now(),
+            ));
+        }
         let (serial, status) = crate::tray::hotkey_status();
         if serial != self.ext.hotkey_seen {
             self.ext.hotkey_seen = serial;
@@ -817,7 +823,7 @@ impl eframe::App for App {
             self.auto_select = false;
         }
         self.pump_search();
-        self.hotkey_notice();
+        self.notices();
         self.keyboard(ctx);
         self.refresh_preview(ctx);
         self.handle_drops(ctx);
