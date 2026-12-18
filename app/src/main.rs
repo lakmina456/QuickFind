@@ -3,6 +3,7 @@
 mod actions;
 mod applog;
 mod bookmarks;
+mod cli;
 mod dates;
 mod eventlog;
 mod filters;
@@ -36,6 +37,12 @@ use std::path::PathBuf;
 fn main() -> eframe::Result<()> {
     let args: Vec<String> = std::env::args().collect();
     applog::init();
+    if args.iter().any(|a| a.eq_ignore_ascii_case("--query") || a == "-q") {
+        std::process::exit(cli::main(&args));
+    }
+    if args.iter().any(|a| a == "--help" || a == "-h" || a == "/?") {
+        cli::help();
+    }
     if args.iter().any(|a| a == "--build-index") {
         // Scan every fixed drive, save the index, report and exit (no window).
         let start = std::time::Instant::now();

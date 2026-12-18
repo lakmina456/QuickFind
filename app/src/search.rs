@@ -96,31 +96,10 @@ pub fn spawn(index: Arc<RwLock<Index>>, rx: Receiver<Request>, tx: Sender<Reply>
                 INDEXED.store(total, std::sync::atomic::Ordering::Relaxed);
             }
             // A bug in matching must not kill the search thread: answer with an error instead.
-            let attempt = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| match compile(&req.text, &req.opts) {
-                Err(e) => Reply { serial: req.serial, epoch: idx.epoch, ids: Vec::new(), error: Some(e), millis: 0 },
-                Ok(q) => {
-                    let root = req.root.as_deref();
-                    let entries = &idx.entries;
-                    let mut ids: Vec<u32> = name_order
-                        .par_iter()
-                        .copied()
-                        .filter(|&i| {
-                            let e = &entries[i as usize];
-                            !e.deleted && under_root(root, &idx, e) && (q.is_empty || q.matches(&idx, e))
-                        })
-                        .collect();
-                    if q.dupe {
-                        let mut counts: HashMap<&str, u32> = HashMap::new();
-                        for &i in &ids {
-                            *counts.entry(idx.fold(&entries[i as usize])).or_default() += 1;
-                        }
-                        ids.retain(|&i| counts[idx.fold(&entries[i as usize])] > 1);
-                    }
-                    sort(&idx, &q, &mut ids, req.sort, req.ascending);
-                    if let Some(n) = q.count {
-                        ids.truncate(n);
-                    }
-                    Reply { serial: req.serial, epoch: idx.epoch, ids, error: None, millis: start.elapsed().as_millis() }
+            let attempt = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                match run(&idx, &name_order, &req.text, &req.opts, req.sort, req.ascending, req.root.as_deref()) {
+                    Err(e) => Reply { serial: req.serial, epoch: idx.epoch, ids: Vec::new(), error: Some(e), millis: 0 },
+                    Ok(ids) => Reply { serial: req.serial, epoch: idx.epoch, ids, error: None, millis: start.elapsed().as_millis() },
                 }
             }));
             let reply = attempt.unwrap_or_else(|_| {
@@ -140,6 +119,47 @@ pub fn spawn(index: Arc<RwLock<Index>>, rx: Receiver<Request>, tx: Sender<Reply>
             ctx.request_repaint();
         }
     });
+}
+
+/// Entry ids in name order (the order searches filter in).
+pub fn name_order(idx: &Index) -> Vec<u32> {
+    let mut order: Vec<u32> = (0..idx.entries.len() as u32).collect();
+    order.par_sort_unstable_by(|a, b| by_name(idx, &idx.entries[*a as usize], &idx.entries[*b as usize]));
+    order
+}
+
+/// One search: match, keep duplicates only for `dupe:`, sort, and apply `count:`.
+pub fn run(
+    idx: &Index,
+    name_order: &[u32],
+    text: &str,
+    opts: &Options,
+    sort_key: SortKey,
+    ascending: bool,
+    root: Option<&str>,
+) -> Result<Vec<u32>, String> {
+    let q = compile(text, opts)?;
+    let entries = &idx.entries;
+    let mut ids: Vec<u32> = name_order
+        .par_iter()
+        .copied()
+        .filter(|&i| {
+            let e = &entries[i as usize];
+            !e.deleted && under_root(root, idx, e) && (q.is_empty || q.matches(idx, e))
+        })
+        .collect();
+    if q.dupe {
+        let mut counts: HashMap<&str, u32> = HashMap::new();
+        for &i in &ids {
+            *counts.entry(idx.fold(&entries[i as usize])).or_default() += 1;
+        }
+        ids.retain(|&i| counts[idx.fold(&entries[i as usize])] > 1);
+    }
+    sort(idx, &q, &mut ids, sort_key, ascending);
+    if let Some(n) = q.count {
+        ids.truncate(n);
+    }
+    Ok(ids)
 }
 
 /// Run one query the way the window does (sorted by name), for timing.

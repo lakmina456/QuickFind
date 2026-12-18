@@ -472,10 +472,11 @@ fn read_str(r: &mut impl Read) -> Option<String> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
-    fn sample() -> Index {
+    /// A two-entry index (C:\Docs and a file in it) for tests elsewhere too.
+    pub(crate) fn sample() -> Index {
         let mut idx = Index::default();
         idx.set_dir(0, "C:\\".into());
         idx.set_dir(1, "C:\\Docs".into());
