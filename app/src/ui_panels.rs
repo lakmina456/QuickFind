@@ -251,6 +251,55 @@ impl App {
                 ui.label(RichText::new("While typing").strong());
                 f.changed |= ui.checkbox(&mut self.settings.suggest, "Suggest earlier searches (Tab accepts)").changed();
                 f.changed |= ui.checkbox(&mut self.settings.content_search, "Also search inside files (slower)").changed();
+                ui.add_space(8.0);
+                ui.label(RichText::new("Read ahead of time").strong());
+                if crate::policy::content_search_off() {
+                    note(ui, &crate::policy::note("DisableContentSearch"));
+                } else {
+                    note(
+                        ui,
+                        "QuickFind reads the text of files in these folders in the background, including Word, Excel, \
+                         PowerPoint and (with the Windows text filters) PDF, so content: finds them at once.",
+                    );
+                    let mut remove = None;
+                    for (i, folder) in self.settings.content_folders.iter().enumerate() {
+                        ui.horizontal(|ui| {
+                            ui.label(folder);
+                            if ui.small_button("Remove").on_hover_text(format!("Stop reading {folder}")).clicked() {
+                                remove = Some(i);
+                            }
+                        });
+                    }
+                    let mut list_changed = false;
+                    if let Some(i) = remove {
+                        self.settings.content_folders.remove(i);
+                        list_changed = true;
+                    }
+                    ui.horizontal(|ui| {
+                        if ui.button("Add a folder\u{2026}").clicked() {
+                            if let Some(dir) = rfd::FileDialog::new().pick_folder() {
+                                let d = dir.to_string_lossy().into_owned();
+                                if !self.settings.content_folders.iter().any(|x| x.eq_ignore_ascii_case(&d)) {
+                                    self.settings.content_folders.push(d);
+                                    list_changed = true;
+                                }
+                            }
+                        }
+                        let files = crate::content::FILES.load(std::sync::atomic::Ordering::Relaxed);
+                        let state = if crate::content::RUNNING.load(std::sync::atomic::Ordering::Relaxed) {
+                            format!("Reading\u{2026} {} files so far", crate::platform::thousands(files as u64))
+                        } else if files > 0 {
+                            format!("{} files read", crate::platform::thousands(files as u64))
+                        } else {
+                            String::new()
+                        };
+                        ui.label(RichText::new(state).color(pal.dim));
+                    });
+                    if list_changed {
+                        crate::content::set_folders(&self.settings.content_folders);
+                        f.changed = true;
+                    }
+                }
             }
             2 => {
                 ui.label(RichText::new("Drives to index").strong());
@@ -471,6 +520,7 @@ impl App {
                 crate::update::Updater::set_auto(self.settings.update_check);
                 crate::telemetry::set(self.settings.telemetry, self.settings.crash_upload);
                 crate::custom::set(&self.settings.actions);
+                crate::content::set_folders(&self.settings.content_folders);
                 self.actions_text = self.settings.actions.join("\n");
                 self.settings.apply_rules();
                 self.settings.apply_hotkey();
@@ -720,7 +770,7 @@ struct OptFlags {
 /// The pages of Options, with the words the settings search matches on each.
 const OPTION_PAGES: [(&str, &str); 8] = [
     ("General", "appearance theme dark light zoom rows compact comfortable preview pane status bar window close minimize tray background"),
-    ("Search", "match case whole words path accents diacritics regex defaults suggest suggestions typing content inside files"),
+    ("Search", "match case whole words path accents diacritics regex defaults suggest suggestions typing content inside files read ahead index folders pdf word documents"),
     ("Indexing", "drives usb network removable exclude excluded folders hidden system junk temp recycle rebuild index"),
     ("Columns", "columns path size extension date modified created attributes"),
     ("Shortcuts", "hotkey global keys keyboard shortcuts launcher compact search box ctrl"),

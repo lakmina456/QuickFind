@@ -42,7 +42,7 @@ windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Globali
 
 # WinRT's built-in PDF renderer (Windows.Data.Pdf) for the inspector's PDF preview.
 # The shell (SHDoDragDrop) for dragging results out to other apps.
-windows = { version = "0.58", features = ["Data_Pdf", "Foundation", "Storage", "Storage_Streams", "Win32_System_Com", "Win32_System_Ole", "Win32_UI_Shell", "Win32_UI_Shell_Common", "Win32_UI_Shell_PropertiesSystem", "Win32_System_SystemServices"] }
+windows = { version = "0.58", features = ["Data_Pdf", "Foundation", "Storage", "Storage_Streams", "Win32_System_Com", "Win32_System_Ole", "Win32_UI_Shell", "Win32_UI_Shell_Common", "Win32_UI_Shell_PropertiesSystem", "Win32_System_SystemServices", "Win32_Storage_IndexServer", "Win32_System_Com_StructuredStorage"] }
 
 # The build script embeds the icon only when the target is Windows, but it is
 # compiled for the build host, so the crate is needed on every host (this lets

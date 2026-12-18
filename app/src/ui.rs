@@ -193,6 +193,9 @@ impl App {
         start_indexing(index.clone(), progress.clone(), cc.egui_ctx.clone(), screenshot.is_some());
         crate::custom::set(&settings.actions);
         if screenshot.is_none() {
+            crate::content::set_folders(&settings.content_folders);
+        }
+        if screenshot.is_none() {
             settings.apply_hotkey();
             crate::telemetry::set(settings.telemetry, settings.crash_upload);
             crate::telemetry::start();

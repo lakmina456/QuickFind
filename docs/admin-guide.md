@@ -26,7 +26,7 @@ On macOS and Linux the same names are read from `/etc/quickfind/policy.json`, fo
 | `DisableUpdates` | 1 turns off update checks and in-app updates |
 | `UpdateFeedUrl` | Address of an internal update feed (same JSON as GitHub's latest-release API) |
 | `PinVersion` | Never offer a version other than this one |
-| `DisableContentSearch` | 1 turns off content: searches |
+| `DisableContentSearch` | 1 turns off content: searches and the background reading of chosen folders, and deletes the content index |
 | `DisableHistory` | 1 stops keeping search history |
 | `Hotkey` | Global hotkey, e.g. Ctrl+Alt+Space; empty turns it off |
 | `ExcludeFolders` | Folders left out of the index, separated by ; |

@@ -18,6 +18,8 @@ pub struct Settings {
     pub hide_hidden: bool,
     pub hide_system: bool,
     pub drives_off: Vec<String>,
+    /// Folders whose files' text is read ahead of time (see content.rs).
+    pub content_folders: Vec<String>,
     pub include_extra: bool,
     /// Closing the window hides it; Ctrl+Alt+Space brings it back.
     pub background: bool,
@@ -67,6 +69,7 @@ impl Default for Settings {
             hide_hidden: false,
             hide_system: false,
             drives_off: Vec::new(),
+            content_folders: Vec::new(),
             include_extra: false,
             background: false,
             accent: "blue".to_string(),
@@ -161,6 +164,7 @@ impl Settings {
                 "telemetry" => s.telemetry = b,
                 "crash_upload" => s.crash_upload = b,
                 "action" if crate::custom::parse_line(v).is_some() => s.actions.push(v.trim().to_string()),
+                "content_folders" => s.content_folders = v.split(';').filter(|d| !d.trim().is_empty()).map(String::from).collect(),
                 "drives_off" => s.drives_off = v.split(';').filter(|d| !d.is_empty()).map(String::from).collect(),
                 _ => known -= 1,
             }
@@ -234,6 +238,7 @@ impl Settings {
             ("hide_hidden", f(self.hide_hidden).to_string()),
             ("hide_system", f(self.hide_system).to_string()),
             ("drives_off", self.drives_off.join(";")),
+            ("content_folders", self.content_folders.join(";")),
             ("include_extra", f(self.include_extra).to_string()),
             ("background", f(self.background).to_string()),
             ("accent", self.accent.clone()),

@@ -282,14 +282,23 @@ fn prop_match(idx: &Index, e: &Entry, t: &PropTest) -> bool {
 
 fn content_match(idx: &Index, e: &Entry, needle: &str) -> bool {
     use std::io::Read;
-    if e.is_dir() || e.size == 0 || e.size > 2 * 1024 * 1024 || crate::search::stale() {
+    if e.is_dir() || e.size == 0 || crate::search::stale() {
         return false;
     }
-    let Ok(mut f) = std::fs::File::open(idx.full_path(e)) else { return false };
+    let path = idx.full_path(e);
+    if let Some(found) = crate::content::lookup(&path, e.mtime(), needle) {
+        return found;
+    }
+    if e.size > 2 * 1024 * 1024 {
+        return false;
+    }
+    let Ok(mut f) = std::fs::File::open(&path) else { return false };
     let mut buf = Vec::with_capacity(e.size as usize);
     // The file may have grown since it was indexed; never read past the 2 MB limit.
-    if f.by_ref().take(2 * 1024 * 1024).read_to_end(&mut buf).is_err() || buf.contains(&0) {
+    if f.by_ref().take(2 * 1024 * 1024).read_to_end(&mut buf).is_err() {
         return false;
     }
-    String::from_utf8_lossy(&buf).to_lowercase().contains(needle)
+    let text = crate::content::decode_text(&buf);
+    // Zero bytes left after decoding mean a binary file, not text.
+    !text.contains('\0') && text.to_lowercase().contains(needle)
 }

@@ -4,6 +4,7 @@ mod actions;
 mod applog;
 mod bookmarks;
 mod cli;
+mod content;
 mod custom;
 mod dates;
 mod eventlog;
