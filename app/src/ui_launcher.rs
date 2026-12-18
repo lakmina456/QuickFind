@@ -28,6 +28,7 @@ pub fn on_hotkey(ctx: &egui::Context) {
         crate::platform::trim_soon();
         return;
     }
+    crate::dialog_jump::remember_foreground();
     ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(SIZE));
     if let Some([l, t, r, b]) = crate::platform::cursor_work_area() {
         let ppp = ctx.pixels_per_point().max(0.5);
@@ -125,6 +126,12 @@ impl App {
 
     fn launch_open(&mut self, ctx: &egui::Context, id: u32, in_folder: bool) {
         let path = self.entry_text(id, 0);
+        if !in_folder && crate::dialog_jump::active() {
+            let is_dir = self.index.read().entries.get(id as usize).is_some_and(|e| e.is_dir());
+            crate::dialog_jump::jump(&crate::dialog_jump::folder_for(&path, is_dir));
+            self.hide_launcher(ctx);
+            return;
+        }
         if in_folder {
             open_path(&path);
         } else {
@@ -134,6 +141,7 @@ impl App {
     }
 
     fn hide_launcher(&mut self, ctx: &egui::Context) {
+        crate::dialog_jump::forget();
         LAUNCHER_OPEN.store(false, Ordering::Relaxed);
         self.launch.had_focus = false;
         ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
@@ -255,7 +263,11 @@ impl App {
             ui.painter().text(
                 pos2(foot.left() + 18.0, foot.center().y),
                 Align2::LEFT_CENTER,
-                "Enter open   Ctrl+Enter show in folder   Tab more results",
+                if crate::dialog_jump::active() {
+                    "Enter go to folder in the dialog   Ctrl+Enter show in folder   Tab more results"
+                } else {
+                    "Enter open   Ctrl+Enter show in folder   Tab more results"
+                },
                 theme::regular(12.0),
                 pal.dim,
             );

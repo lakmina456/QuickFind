@@ -7,6 +7,7 @@ mod cli;
 mod content;
 mod custom;
 mod dates;
+mod dialog_jump;
 mod eventlog;
 mod filters;
 mod frecency;

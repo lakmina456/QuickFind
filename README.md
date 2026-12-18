@@ -102,6 +102,7 @@ QuickFind is the opposite:
 
 **Native Windows integration**
 - **System tray** with a global hotkey: `Ctrl+Alt+Space` opens a compact search box from anywhere
+- **Open and Save dialogs:** press the hotkey while a file dialog is in front, pick a result, and Enter takes the dialog to that folder
 - **Drag results** straight into Explorer, Outlook, Teams or any app that takes files
 - Every control is named for screen readers (Narrator, NVDA), with a visible keyboard focus ring
 - Can keep running in the background when you close the window
