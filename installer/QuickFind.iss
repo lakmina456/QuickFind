@@ -28,8 +28,10 @@ SolidCompression=yes
 WizardStyle=modern
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
-PrivilegesRequired=lowest
-PrivilegesRequiredOverridesAllowed=dialog
+; Installs to Program Files for all users (asks for administrator approval).
+PrivilegesRequired=admin
+; The only per-user changes are the user's own "start with Windows" entry and data folder, handled in [Code].
+UsedUserAreasWarning=no
 CloseApplications=yes
 ; Complete version resource. A blank FileVersion / copyright is one of the signals
 ; antivirus heuristics weigh against unknown installers.
@@ -80,7 +82,97 @@ Filename: "{app}\QuickFind.exe"; Description: "Launch QuickFind"; Flags: nowait 
 Filename: "{app}\QuickFind.exe"; Parameters: "--updated"; Flags: nowait runasoriginaluser; Check: ShouldRelaunch
 
 [Code]
+const
+  AppIdKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{8F3B6C1E-5A47-4D52-9B0E-2C7A41D6E9F3}_is1';
+  RunKey = 'Software\Microsoft\Windows\CurrentVersion\Run';
+  SingleInstanceMutex = 'QuickFind.SingleInstance';
+  WM_QUIT_QUICKFIND = $8004; { WM_APP + 4, handled by the tray window in tray.rs }
+
+var
+  HadStartupEntry: Boolean;
+
+function FindWindowExW(Parent, Child: LongInt; ClassName, WindowName: String): LongInt;
+  external 'FindWindowExW@user32.dll stdcall';
+function PostMessageW(Wnd: LongInt; Msg: Cardinal; WParam, LParam: LongInt): Boolean;
+  external 'PostMessageW@user32.dll stdcall';
+
 function ShouldRelaunch: Boolean;
 begin
   Result := ExpandConstant('{param:relaunch|0}') = '1';
+end;
+
+{ Closing the window only hides QuickFind in the tray, so ask it to quit through its tray
+  window, wait for it to go, and end whatever is left (older versions ignore the request). }
+procedure StopQuickFind;
+var
+  Wnd, I, Code: Integer;
+begin
+  if not CheckForMutexes(SingleInstanceMutex) then Exit;
+  Wnd := FindWindowExW(-3, 0, 'QuickFindTray', ''); { -3 = HWND_MESSAGE }
+  if Wnd <> 0 then PostMessageW(Wnd, WM_QUIT_QUICKFIND, 0, 0);
+  for I := 1 to 20 do
+  begin
+    if not CheckForMutexes(SingleInstanceMutex) then Exit;
+    Sleep(250);
+  end;
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /T /IM QuickFind.exe', '', SW_HIDE, ewWaitUntilTerminated, Code);
+  Sleep(500);
+end;
+
+{ Per-user installs (the old default, in %LOCALAPPDATA%\Programs) are replaced by this
+  all-users install, so a second copy does not stay behind. }
+procedure RemoveOldPerUserInstall;
+var
+  Cmd, Dir: String;
+  Code, I: Integer;
+begin
+  if not RegQueryStringValue(HKCU, AppIdKey, 'UninstallString', Cmd) then Exit;
+  Cmd := RemoveQuotes(Trim(Cmd));
+  if not FileExists(Cmd) then Exit;
+  Dir := ExtractFileDir(Cmd);
+  Exec(Cmd, '/VERYSILENT /NORESTART /SUPPRESSMSGBOXES', '', SW_HIDE, ewWaitUntilTerminated, Code);
+  { The uninstaller hands over to a temporary copy of itself, so wait for it to finish. }
+  for I := 1 to 60 do
+  begin
+    if not FileExists(Cmd) then Break;
+    Sleep(250);
+  end;
+  { The temporary copy may still be deleting files; retry until the empty folder can go. }
+  for I := 1 to 20 do
+    if not DirExists(Dir) or RemoveDir(Dir) then Break else Sleep(250);
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+begin
+  StopQuickFind;
+  HadStartupEntry := RegValueExists(HKCU, RunKey, 'QuickFind');
+  RemoveOldPerUserInstall;
+  Result := '';
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  { The old copy's uninstaller removed the "start with Windows" entry: point it at the new copy. }
+  if (CurStep = ssPostInstall) and HadStartupEntry then
+    RegWriteStringValue(HKCU, RunKey, 'QuickFind', '"' + ExpandConstant('{app}\QuickFind.exe') + '"');
+end;
+
+function InitializeUninstall: Boolean;
+begin
+  StopQuickFind;
+  Result := True;
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  Data: String;
+begin
+  if CurUninstallStep <> usPostUninstall then Exit;
+  { "Start with Windows" can be switched on inside the app too, so remove it whatever the installer did. }
+  RegDeleteValue(HKCU, RunKey, 'QuickFind');
+  Data := ExpandConstant('{localappdata}\QuickFind');
+  if DirExists(Data) and not UninstallSilent then
+    if MsgBox('Also delete your QuickFind settings, search history, bookmarks and saved index?' + #13#10 + Data,
+      mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
+      DelTree(Data, True, True, True);
 end;

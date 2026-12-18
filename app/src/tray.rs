@@ -30,6 +30,9 @@ static STATUS_SERIAL: AtomicU64 = AtomicU64::new(0);
 
 #[cfg(windows)]
 const WM_REHOTKEY: u32 = 0x8000 + 3;
+/// WM_APP + 4: quit for real (sent by the installer and uninstaller; "close" only hides to the tray).
+#[cfg(windows)]
+const WM_QUIT_QUICKFIND: u32 = 0x8000 + 4;
 
 /// Set (or with None, remove) the global hotkey. Takes effect at once when the
 /// tray window is running, else when it starts.
@@ -180,6 +183,10 @@ unsafe extern "system" fn wndproc(
         WM_HOTKEY => fire(Event::Hotkey),
         WM_REHOTKEY => apply_hotkey(hwnd),
         m if m == 0x8000 + 2 => fire(Event::Show),
+        WM_QUIT_QUICKFIND => {
+            EXIT.store(true, Ordering::SeqCst);
+            fire(Event::Exit);
+        }
         WM_COPYDATA => {
             let cds = &*(lp as *const windows_sys::Win32::System::DataExchange::COPYDATASTRUCT);
             if cds.dwData != HANDOFF_TAG || cds.lpData.is_null() || cds.cbData > 64 * 1024 {

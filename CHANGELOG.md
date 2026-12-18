@@ -40,6 +40,7 @@ All notable changes to QuickFind. Versions follow [semantic versioning](https://
 - Designs for a machine-wide index service and a file-share agent (not built yet).
 
 ### Changed
+- The Windows installer now installs for all users under Program Files, asks a running copy to quit before upgrade, migrates away from the old per-user install, and can remove settings on uninstall.
 - The status bar and empty screens say plainly what QuickFind is doing.
 - The saved file list is checked before use; a damaged one is set aside and rebuilt.
 - A crash inside one search no longer breaks later searches.
