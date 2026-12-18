@@ -114,6 +114,26 @@ pub fn open_path(path: &str) {
     }
 }
 
+/// True on macOS when the app lacks Full Disk Access, so Mail, Messages, Safari and other
+/// protected folders would be missing from the index. The system's own privacy database is
+/// readable only with that permission, which makes it a reliable test. Always false elsewhere.
+pub fn needs_full_disk_access() -> bool {
+    if !cfg!(target_os = "macos") {
+        return false;
+    }
+    matches!(
+        std::fs::File::open("/Library/Application Support/com.apple.TCC/TCC.db"),
+        Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied
+    )
+}
+
+/// Open System Settings at Privacy & Security > Full Disk Access (macOS only).
+pub fn open_full_disk_settings() {
+    if cfg!(target_os = "macos") {
+        let _ = std::process::Command::new("open").arg("x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles").spawn();
+    }
+}
+
 /// The monitor under the mouse is not known here; the launcher opens where the window was.
 pub fn cursor_work_area() -> Option<[i32; 4]> {
     None

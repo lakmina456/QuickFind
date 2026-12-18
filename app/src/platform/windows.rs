@@ -73,6 +73,14 @@ pub fn open_path(path: &str) {
     let _ = std::process::Command::new("explorer.exe").raw_arg(format!("/select,\"{path}\"")).spawn();
 }
 
+/// Full Disk Access is a macOS permission; Windows has nothing like it.
+pub fn needs_full_disk_access() -> bool {
+    false
+}
+
+/// Nothing to open on Windows.
+pub fn open_full_disk_settings() {}
+
 /// The work area (screen minus taskbar) of the monitor under the mouse, in physical pixels:
 /// left, top, right, bottom. The launcher opens centred on it.
 pub fn cursor_work_area() -> Option<[i32; 4]> {

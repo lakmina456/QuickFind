@@ -172,6 +172,16 @@ impl App {
         if !app.settings.welcomed && app.screenshot.is_none() {
             app.ext.welcome = true;
         }
+        if app.screenshot.is_none() && crate::platform::needs_full_disk_access() {
+            app.message = Some((
+                "QuickFind can't see Mail, Messages and other protected folders. Turn on QuickFind in System Settings > Privacy & Security > Full Disk Access, then open QuickFind again.".into(),
+                Instant::now(),
+            ));
+            // Ask once, on the first run; after that the message is enough.
+            if !app.settings.welcomed {
+                crate::platform::open_full_disk_settings();
+            }
+        }
         app.refresh_drives();
         start.apply(&mut app);
         app

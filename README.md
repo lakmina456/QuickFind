@@ -159,6 +159,15 @@ Query latency over the full 3.2 M-entry index:
 
 > Release builds are code-signed once signing is configured (see [Code signing](#code-signing)). An unsigned build makes Windows SmartScreen warn on first run: choose **More info, then Run anyway**.
 
+### macOS and Linux
+
+From the next tagged release the same page also carries:
+
+- **macOS:** `QuickFind-<version>-macos-universal.dmg` for Apple silicon and Intel (macOS 11 or later). Drag QuickFind to Applications. On first run QuickFind opens **System Settings > Privacy & Security > Full Disk Access**; turn QuickFind on there so Mail, Messages and other protected folders are indexed. A filled-in Homebrew cask (`quickfind.rb`) is attached for a tap.
+- **Linux:** a `.deb` (Debian, Ubuntu), an `.rpm` (Fedora, RHEL, openSUSE), an `.AppImage` that runs anywhere, and a `.tar.gz`. A Flatpak manifest with host file access is in `packaging/linux/`.
+
+These builds are compiled and checked by CI but have had less hands-on testing than the Windows build.
+
 ### Updates
 
 A few seconds after it starts (and once a day while it keeps running), QuickFind quietly asks GitHub for the latest release. Nothing appears unless a newer version exists; then an **Update** badge shows in the title bar. Click it to read the release notes and choose **Download and install**, **Skip this version**, or nothing at all.
@@ -301,6 +310,19 @@ An unsigned installer makes Windows SmartScreen show **"Windows protected your P
 Without them the release still builds, with a warning that it is unsigned. Individual developers currently qualify for Artifact Signing only in the USA and Canada. Elsewhere, an open-source project can apply for free signing through the [SignPath Foundation](https://signpath.org), or buy an OV certificate from a cloud-signing CA such as SSL.com eSigner or Certum and replace the two signing steps. The installer script also accepts a sign command (`/DSign=...`, see `installer/QuickFind.iss`) for signing a local build.
 
 Distribute the installer that the workflow builds and signs, not a local unsigned build. A newly signed app still gains SmartScreen reputation gradually over its first downloads. If Microsoft Defender reports a false positive, submit the file at <https://www.microsoft.com/wdsi/filesubmission>.
+
+#### macOS signing and notarizing
+
+Gatekeeper blocks an app that is not signed with a Developer ID and notarized by Apple. The release workflow's macOS job does both when these are set (an Apple Developer Program membership is needed):
+
+| Secret or variable | Value |
+|---|---|
+| `MACOS_CERTIFICATE_P12`, `MACOS_CERTIFICATE_PASSWORD` (secrets) | The **Developer ID Application** certificate and key, exported as .p12 and base64-encoded |
+| `MACOS_SIGN_IDENTITY` (secret) | Its name, for example `Developer ID Application: Example Ltd (TEAMID)` |
+| `APPLE_ID`, `APPLE_TEAM_ID`, `APPLE_APP_PASSWORD` (secrets) | The Apple account, team id and an app-specific password, for `notarytool` |
+| `MACOS_BUNDLE_ID` (variable) | The app's reverse-DNS id, for example `com.example.QuickFind` |
+
+Without them the macOS job stops for a full release, as the Windows job does, and builds unsigned for a pre-release or with `ALLOW_UNSIGNED`. Linux packages are not signed; the `SHA256SUMS-linux.txt` asset lists their checksums.
 
 ---
 
