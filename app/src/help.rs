@@ -41,6 +41,12 @@ Functions
   dupe:                Names that appear more than once
   count:100            Show at most 100 results
 
+File details (read from the file, so slower)
+  dimensions:>=1920x1080  Picture or video size
+  width:>4000  height:<500
+  duration:>3:00       Song or video length (90, 5min)
+  artist:  album:  author:  title:
+
 Macros
   audio:  zip:  doc:  exe:  pic:  video:
 

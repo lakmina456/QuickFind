@@ -78,6 +78,11 @@ pub fn build(idx: &Index, id: u32, ctx: &egui::Context) -> Option<Preview> {
     rows.push(("Modified", format_filetime(e.mtime())));
     rows.push(("Created", format_filetime(e.ctime())));
     rows.push(("Location", idx.dir_path(e).to_string()));
+    if !is_dir && crate::props::has_props(&ext) {
+        if let Some(p) = crate::props::cached(&path, e.mtime()) {
+            rows.extend(p.rows());
+        }
+    }
     let attrs = attrib_text(e.attrs);
     if !attrs.is_empty() {
         rows.push(("Attributes", attrs));

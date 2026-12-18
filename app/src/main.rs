@@ -19,6 +19,7 @@ mod net;
 mod platform;
 mod policy;
 mod preview;
+mod props;
 mod query;
 mod scan;
 mod search;

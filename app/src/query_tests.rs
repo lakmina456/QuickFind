@@ -140,3 +140,24 @@ fn fuzzy_only_for_plain_words() {
     assert!(compile("a | b", &o).unwrap().fuzzy_words().is_none());
     assert!(compile("ab", &o).unwrap().fuzzy_words().is_none());
 }
+
+#[test]
+fn lengths_in_several_forms() {
+    assert_eq!(duration_value("90"), Some((90, 90)));
+    assert_eq!(duration_value("5min"), Some((300, 300)));
+    assert_eq!(duration_value("1h"), Some((3600, 3600)));
+    assert_eq!(duration_value("3:07"), Some((187, 187)));
+    assert_eq!(duration_value("1:02:03"), Some((3723, 3723)));
+    assert_eq!(duration_value("soon"), None);
+    assert_eq!(parse_compare(">3:00", duration_value), Some((181, u64::MAX)));
+}
+
+#[test]
+fn file_details_never_match_without_them() {
+    // The sample files are not on disk, so no details can be read and nothing matches.
+    assert!(names("width:>100", Options::default()).is_empty());
+    assert!(names("dimensions:>=1920x1080", Options::default()).is_empty());
+    assert!(names("artist:nina", Options::default()).is_empty());
+    // Other words still work beside a detail word that couldn't be read.
+    assert_eq!(names("beach | duration:>1m", Options::default()), vec!["Holiday Beach.JPG", "beachball.png"]);
+}

@@ -151,6 +151,7 @@ fn term_match(t: &Term, idx: &Index, e: &Entry) -> bool {
         Term::True => true,
         Term::Text(tt) => text_match(tt, idx, e),
         Term::Content(needle) => content_match(idx, e, needle),
+        Term::Prop(t) => prop_match(idx, e, t),
         Term::Ext(list) => {
             let ext = idx.extension(e);
             !ext.is_empty() && list.iter().any(|x| x.eq_ignore_ascii_case(ext))
@@ -262,6 +263,23 @@ fn whole_word(hay: &str, needle: &str) -> bool {
 }
 
 /// Does the file's text contain `needle` (lower-case)? Reads at most 2 MB; stops when a newer search began.
+fn prop_match(idx: &Index, e: &Entry, t: &PropTest) -> bool {
+    if e.is_dir() || !crate::props::has_props(idx.extension(e)) || crate::search::stale() {
+        return false;
+    }
+    let Some(p) = crate::props::cached(&idx.full_path(e), e.mtime()) else { return false };
+    let within = |v: u64, lo: u64, hi: u64| v > 0 && v >= lo && v <= hi;
+    match t {
+        PropTest::Width(lo, hi) => within(p.width as u64, *lo, *hi),
+        PropTest::Height(lo, hi) => within(p.height as u64, *lo, *hi),
+        PropTest::Duration(lo, hi) => within(p.duration, *lo, *hi),
+        PropTest::Text(field, needle) => {
+            let v = field(&p);
+            !v.is_empty() && (needle.is_empty() || v.to_lowercase().contains(needle.as_str()))
+        }
+    }
+}
+
 fn content_match(idx: &Index, e: &Entry, needle: &str) -> bool {
     use std::io::Read;
     if e.is_dir() || e.size == 0 || e.size > 2 * 1024 * 1024 || crate::search::stale() {

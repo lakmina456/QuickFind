@@ -84,6 +84,7 @@ QuickFind is the opposite:
 - Operators `space` (AND), `|` (OR), `!` (NOT), `< >` grouping, `"exact phrase"`, and `*` / `?` wildcards
 - Match case, whole word, full path, diacritics and **regular expressions**, each one toggle away
 - Functions such as `ext:`, `size:`, `dm:` (date modified), `dc:`, `infolder:`, `len:`, `attrib:`, `empty:` and `dupe:`
+- File details such as `dimensions:>=1920x1080`, `duration:>3:00`, `artist:`, `album:`, `author:` and `title:`, read from the Windows property system and shown in the inspector
 - Optional **file-content search**
 - Size (`> 10 MB`, `> 100 MB`, `> 1 GB`) and Modified (`Today`, `This week`, `This month`) dropdowns beside the type pills; active filters show as chips in the search box, and a click on one takes it off
 - Type pills: Folders, Documents, Pictures, Audio, Video, Archives, Apps

@@ -90,7 +90,20 @@ enum Term {
     Len(u64, u64),
     Empty,
     Attrib(u32),
+    /// A detail from the Windows property system (see props.rs).
+    Prop(PropTest),
     True,
+}
+
+type PropField = fn(&crate::props::Props) -> &str;
+
+enum PropTest {
+    Width(u64, u64),
+    Height(u64, u64),
+    /// Seconds.
+    Duration(u64, u64),
+    /// Lower-case text to find in a text detail.
+    Text(PropField, String),
 }
 
 enum Node {
@@ -271,7 +284,12 @@ impl<'a> Parser<'a> {
             }
         }
         // Reading file contents is slow: do it last, on what the other terms left.
-        items.sort_by_key(|n| matches!(n, Node::Leaf { term: Term::Content(_), .. }));
+        // Reading file details is slow too, but not as slow.
+        items.sort_by_key(|n| match n {
+            Node::Leaf { term: Term::Content(_), .. } => 2,
+            Node::Leaf { term: Term::Prop(_), .. } => 1,
+            _ => 0,
+        });
         if items.len() == 1 {
             items.pop().unwrap()
         } else {
@@ -331,6 +349,9 @@ impl<'a> Parser<'a> {
                 return Some(leaf(Term::True, &mods));
             }
             return Some(leaf(Term::Content(arg.to_lowercase()), &mods));
+        }
+        if let Some(n) = prop_word(&lower, rest, &mods) {
+            return Some(n);
         }
         if let Some(arg) = func("ext:") {
             return Some(leaf(Term::Ext(split_exts(arg)), &mods));
@@ -496,6 +517,64 @@ fn parse_compare(arg: &str, value: impl Fn(&str) -> Option<(u64, u64)>) -> Optio
         return Some((lo, hi));
     }
     value(a)
+}
+
+/// width:, height:, dimensions:, duration:, artist:, album:, author: and title:.
+fn prop_word(lower: &str, rest: &str, mods: &Mods) -> Option<Node> {
+    let num = |v: &str| v.trim().parse::<u64>().ok().map(|n| (n, n));
+    let arg = |name: &str| lower.starts_with(name).then(|| &rest[name.len()..]);
+    let all = (0, u64::MAX);
+    if let Some(a) = arg("width:") {
+        let (lo, hi) = parse_compare(a, num)?;
+        return Some(leaf(Term::Prop(PropTest::Width(lo, hi)), mods));
+    }
+    if let Some(a) = arg("height:") {
+        let (lo, hi) = parse_compare(a, num)?;
+        return Some(leaf(Term::Prop(PropTest::Height(lo, hi)), mods));
+    }
+    if let Some(a) = arg("dimensions:").or_else(|| arg("dim:")) {
+        // "1920x1080", ">=1920x1080": the comparison applies to both sides.
+        let a = a.trim().to_ascii_lowercase();
+        let op_len = a.len() - a.trim_start_matches(['<', '>', '=']).len();
+        let (op, body) = a.split_at(op_len);
+        let (w, h) = body.split_once('x')?;
+        let w = parse_compare(&format!("{op}{w}"), num).unwrap_or(all);
+        let h = parse_compare(&format!("{op}{h}"), num).unwrap_or(all);
+        return Some(Node::And(vec![
+            leaf(Term::Prop(PropTest::Width(w.0, w.1)), mods),
+            leaf(Term::Prop(PropTest::Height(h.0, h.1)), mods),
+        ]));
+    }
+    if let Some(a) = arg("duration:").or_else(|| arg("length:")) {
+        let (lo, hi) = parse_compare(&a.to_ascii_lowercase(), duration_value)?;
+        return Some(leaf(Term::Prop(PropTest::Duration(lo, hi)), mods));
+    }
+    let texts: [(&str, PropField); 4] =
+        [("artist:", |p| &p.artist), ("album:", |p| &p.album), ("author:", |p| &p.author), ("title:", |p| &p.title)];
+    for (name, field) in texts {
+        if let Some(a) = arg(name) {
+            return Some(leaf(Term::Prop(PropTest::Text(field, a.trim().to_lowercase())), mods));
+        }
+    }
+    None
+}
+
+/// "90", "90s", "5m", "5min", "1h", "3:07" or "1:02:03", in seconds.
+fn duration_value(v: &str) -> Option<(u64, u64)> {
+    let v = v.trim();
+    let secs = if v.contains(':') {
+        v.split(':').try_fold(0u64, |acc, p| p.trim().parse::<u64>().ok().map(|n| acc * 60 + n))?
+    } else {
+        let digits = v.trim_end_matches(|c: char| c.is_ascii_alphabetic());
+        let n: u64 = digits.trim().parse().ok()?;
+        match &v[digits.len()..] {
+            "" | "s" | "sec" => n,
+            "m" | "min" => n * 60,
+            "h" | "hr" => n * 3600,
+            _ => return None,
+        }
+    };
+    Some((secs, secs))
 }
 
 /// size: a band name (empty, tiny, small, medium, large, huge, gigantic), "unknown", or a number with a unit.
