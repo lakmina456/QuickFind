@@ -169,6 +169,16 @@ fn watch_thread(index: Arc<RwLock<Index>>, roots: Vec<String>, progress: Arc<Pro
     }
 }
 
+/// Read these folders again from disk (changes found in the NTFS journal at start).
+pub fn refresh_folders(index: &Arc<RwLock<Index>>, folders: &[String]) {
+    let mut idx = index.write();
+    let mut lookup = build_lookup(&idx);
+    for f in folders {
+        refresh_folder(&mut idx, &mut lookup, f);
+    }
+    idx.generation += 1;
+}
+
 /// Read one folder again from disk: drop what the index holds under it and add what is there now.
 fn refresh_folder(idx: &mut Index, lookup: &mut HashMap<Box<str>, u32>, path: &str) {
     let path = crate::platform::trim_sep(path);

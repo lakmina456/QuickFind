@@ -38,6 +38,7 @@ mod trust;
 mod ui;
 mod undo;
 mod update;
+mod usn;
 mod watch;
 mod widgets;
 

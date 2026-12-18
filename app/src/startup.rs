@@ -85,8 +85,11 @@ fn index_thread(index: Arc<RwLock<Index>>, progress: Arc<Progress>, ctx: egui::C
             if screenshot {
                 return;
             }
-            refresh(&index, &progress, &roots, &ctx);
+            if !catch_up_from_journal(&index, &roots) {
+                refresh(&index, &progress, &roots, &ctx);
+            }
         } else {
+            *JOURNAL.lock() = crate::usn::current_marks(&roots);
             scan::scan_into(&index, &roots, &progress);
             ctx.request_repaint();
             if screenshot {
@@ -96,22 +99,49 @@ fn index_thread(index: Arc<RwLock<Index>>, progress: Arc<Progress>, ctx: egui::C
         *MODE.lock() = "up to date, watching for changes";
         crate::applog::info(format!("index ready: {} entries, {} s after start", index.read().entries.len(), t.elapsed().as_secs()));
         save_logged(&index.read());
-        crate::watch::start(index.clone(), roots, progress.clone(), ctx.clone());
-        // Save live changes now and then.
+        crate::watch::start(index.clone(), roots.clone(), progress.clone(), ctx.clone());
+        // Save live changes now and then, with the journal position from the save before, so a
+        // change the watcher had not applied yet is read again at the next start, not missed.
         let mut saved = index.read().generation;
+        crate::usn::save_marks(&JOURNAL.lock());
         loop {
+            let marks_now = crate::usn::current_marks(&roots);
             std::thread::sleep(Duration::from_secs(600));
             let idx = index.read();
             if idx.generation != saved && !progress.running.load(Ordering::Relaxed) {
                 save_logged(&idx);
+                crate::usn::save_marks(&marks_now);
                 saved = idx.generation;
             }
         }
     }
 }
 
+/// Journal positions that match the index as it was last read (see usn.rs).
+static JOURNAL: parking_lot::Mutex<Vec<crate::usn::Mark>> = parking_lot::Mutex::new(Vec::new());
+
+/// Bring the saved index up to date from the NTFS journal. False when that can't be done (not
+/// elevated, not NTFS, journal reset, too many changes) and the drives must be walked instead.
+fn catch_up_from_journal(index: &Arc<RwLock<Index>>, roots: &[String]) -> bool {
+    let saved = crate::usn::load_marks();
+    let now = crate::usn::current_marks(roots);
+    if saved.is_empty() || now.len() != roots.len() {
+        return false;
+    }
+    let t = std::time::Instant::now();
+    let Some(folders) = crate::usn::changed_folders(roots, &saved) else { return false };
+    if folders.iter().any(|f| crate::usn::drive_of(f).is_some()) {
+        return false; // a whole drive changed at the top: walking it is the same work
+    }
+    crate::watch::refresh_folders(index, &folders);
+    *JOURNAL.lock() = now;
+    crate::applog::info(format!("caught up from the NTFS journal: {} folders read again in {} ms", folders.len(), t.elapsed().as_millis()));
+    true
+}
+
 /// Scan into a fresh index, then swap it in whole.
 pub(crate) fn refresh(index: &Arc<RwLock<Index>>, progress: &Arc<Progress>, roots: &[String], ctx: &egui::Context) {
+    *JOURNAL.lock() = crate::usn::current_marks(roots);
     let fresh = Arc::new(RwLock::new(Index::default()));
     scan::scan_into(&fresh, roots, progress);
     let mut new_index = std::mem::take(&mut *fresh.write());

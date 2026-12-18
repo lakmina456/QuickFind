@@ -11,6 +11,7 @@ On macOS the folder is `~/Library/Application Support/QuickFind`, and on Linux `
 | `index.bin` | Names, sizes, dates and attributes of every file and folder on the indexed drives, with a SHA-256 checksum | Yes: reveals file names | Delete the file; it is rebuilt on next start |
 | `index.bad` | A damaged index set aside on load, kept for diagnosis | Same as `index.bin` | Delete |
 | `content.idx` | Present only when folders are chosen under Options → Search → Read ahead of time: the paths and modification times of files in those folders and every word found in them | Yes: reveals document text | Remove the folders from the list (the file is deleted), or delete it |
+| `journal.txt` | Present only when QuickFind runs as administrator on NTFS: each drive's change-journal number and position at the previous save, so the next start reads only what changed | No | Delete; the next start walks the drives |
 | `settings.txt` | Options, window layout, columns, hotkey, excluded folders | Low (folder paths) | Delete to reset |
 | `history.txt` | Recent searches (up to the history limit) | Medium: search terms | Options, or delete |
 | `opened.json` | Up to 500 files opened from QuickFind, with how often and when, to rank them first | Medium: file paths | Kept, kept for the session or not at all, with search history; Clear history empties it |

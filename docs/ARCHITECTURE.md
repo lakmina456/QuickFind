@@ -60,3 +60,7 @@ See [DATA.md](DATA.md) for every file and registry key, and [SECURITY.md](SECURI
 - `cargo build --release` on Windows (GNU toolchain pinned in `rust-toolchain.toml`).
 - CI (`.github/workflows/ci.yml`) runs format, clippy, tests and `cargo deny` on Windows and Linux.
 - Releases (`release.yml`) build the exe, zip and installer, sign them, add an SBOM and checksums, and refuse an unsigned full release.
+
+## Starting from the change journal
+
+`usn.rs` keeps each NTFS drive's journal number and position from the save before last in `journal.txt`. At start, when the volume can be opened (administrator rights), the journal is read from that point, the folders that changed are looked up by file number, and only those folders are read again (`watch::refresh_folders`). A reset journal, a position the journal has already dropped, a change at the top of a drive, more than 20,000 changed folders or any error falls back to the full walk.
