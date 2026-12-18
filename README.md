@@ -277,7 +277,7 @@ Two more packages are built when their repository variables are set (Settings > 
 - `MSI_UPGRADE_CODE`: a new GUID (`[guid]::NewGuid()`) for the per-machine MSI. Keep it forever; changing it breaks upgrades. `MSI_MANUFACTURER` sets the publisher name shown in Apps (default `lakmina456`).
 - `MSIX_PUBLISHER`: the subject of the signing certificate, exactly (for example `CN=Your Company, O=Your Company, C=LK`).
 
-Each release also attaches `QuickFind-winget-manifests.zip`; submitting those to the winget catalog is a pull request you open on microsoft/winget-pkgs. The [administrator guide](docs/admin-guide.md) covers deploying the MSI.
+Each release also attaches `QuickFind-winget-manifests.zip`; submitting those to the winget catalog is a pull request you open on microsoft/winget-pkgs. The [administrator guide](docs/admin-guide.md) covers deploying the MSI, and links a draft [privacy statement](docs/PRIVACY.md) and [accessibility conformance report](docs/vpat-draft.md) for procurement.
 
 The updater offers only the newest full release. Mark a GitHub release as a **pre-release** to keep it out of automatic updates. Keep the asset names `QuickFind.exe` (portable copies) and `QuickFind-Setup-<version>.exe` (installed copies): the updater looks for those names.
 

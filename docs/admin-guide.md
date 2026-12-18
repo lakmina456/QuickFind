@@ -132,3 +132,9 @@ they are in the winget catalog, `winget upgrade` keeps copies up to date.
 
 See [DATA.md](DATA.md) for every file and registry key QuickFind uses, and [SECURITY.md](SECURITY.md)
 for the threat model.
+
+## Documents for procurement
+
+- [Privacy statement (draft)](PRIVACY.md)
+- [Accessibility conformance report (draft)](vpat-draft.md)
+- [Data handling](DATA.md) and [threat model](SECURITY.md)
