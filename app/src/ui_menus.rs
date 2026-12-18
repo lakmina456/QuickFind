@@ -28,6 +28,17 @@ impl App {
                     ctx.copy_text(self.selected_paths().join("\r\n"));
                     ui.close_menu();
                 }
+                if ui.add(egui::Button::new("Copy name").shortcut_text("Ctrl+Shift+C")).clicked() {
+                    let names: Vec<String> = self.selected_ids().into_iter().map(|id| self.entry_text(id, 1)).collect();
+                    ctx.copy_text(names.join("\r\n"));
+                    ui.close_menu();
+                }
+                if ui.add(egui::Button::new("Copy folder path").shortcut_text("Ctrl+Alt+C")).clicked() {
+                    let mut dirs: Vec<String> = self.selected_ids().into_iter().map(|id| self.entry_text(id, 2)).collect();
+                    dirs.dedup();
+                    ctx.copy_text(dirs.join("\r\n"));
+                    ui.close_menu();
+                }
                 if ui.add(egui::Button::new("Select all").shortcut_text("Ctrl+A")).clicked() {
                     self.selected = self.ids.iter().copied().collect();
                     ui.close_menu();
@@ -43,6 +54,18 @@ impl App {
                 if ui.add_enabled(first.is_some(), egui::Button::new("Delete").shortcut_text("Del")).clicked() {
                     if let Some(id) = first {
                         self.start_delete(id);
+                    }
+                    ui.close_menu();
+                }
+                if ui.add_enabled(first.is_some(), egui::Button::new("Show in folder").shortcut_text("Ctrl+Enter")).clicked() {
+                    if let Some(id) = first {
+                        crate::platform::open_path(&self.entry_text(id, 0));
+                    }
+                    ui.close_menu();
+                }
+                if ui.add_enabled(first.is_some(), egui::Button::new("Open as administrator").shortcut_text("Ctrl+Shift+Enter")).clicked() {
+                    if let Some(id) = first {
+                        crate::platform::open_as_admin(&self.entry_text(id, 0));
                     }
                     ui.close_menu();
                 }

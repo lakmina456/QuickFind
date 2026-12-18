@@ -19,6 +19,25 @@ pub fn open(path: &str) {
     }
 }
 
+/// Open with the "runas" verb, so Windows asks for administrator rights.
+pub fn open_as_admin(path: &str) {
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::UI::Shell::ShellExecuteW;
+        use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+        let wide = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<u16>>();
+        let op = wide("runas");
+        let file = wide(path);
+        unsafe {
+            ShellExecuteW(std::ptr::null_mut(), op.as_ptr(), file.as_ptr(), std::ptr::null(), std::ptr::null(), SW_SHOWNORMAL);
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        open(path);
+    }
+}
+
 /// Show the item selected in its folder.
 pub fn open_path(path: &str) {
     #[cfg(windows)]

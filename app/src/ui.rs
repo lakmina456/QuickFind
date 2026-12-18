@@ -496,6 +496,11 @@ impl App {
             .collect()
     }
 
+    /// Selected ids in list order.
+    fn selected_ids(&self) -> Vec<u32> {
+        self.ids.iter().copied().filter(|i| self.selected.contains(i)).collect()
+    }
+
     fn first_selected(&self) -> Option<u32> {
         self.ids.iter().copied().find(|i| self.selected.contains(i))
     }
@@ -614,6 +619,17 @@ impl App {
                 i.key_pressed(Key::Delete),
             )
         });
+        // The more specific shortcuts first: Ctrl+C below would also match Ctrl+Shift+C.
+        let (copy_names, copy_folders, admin_open, show_folder) = ctx.input_mut(|i| {
+            use egui::Modifiers as M;
+            (
+                i.consume_key(M::COMMAND | M::SHIFT, Key::C),
+                i.consume_key(M::COMMAND | M::ALT, Key::C),
+                i.consume_key(M::COMMAND | M::SHIFT, Key::Enter),
+                i.consume_key(M::COMMAND, Key::Enter),
+            )
+        });
+        let enter = enter && !admin_open && !show_folder;
         let toggles = ctx.input_mut(|i| {
             [Key::I, Key::B, Key::U, Key::M, Key::R, Key::F, Key::A, Key::C, Key::D, Key::T, Key::W, Key::K]
                 .map(|k| i.consume_key(egui::Modifiers::COMMAND, k))
@@ -652,6 +668,32 @@ impl App {
             ctx.copy_text(self.selected_paths().join("\r\n"));
         }
         if dialog_open {
+            return;
+        }
+        if copy_names || copy_folders || admin_open || show_folder {
+            // From the search box these act on the first result, in the list on the selection.
+            let ids: Vec<u32> = if self.results_focus && !self.selected.is_empty() {
+                self.ids.iter().copied().filter(|i| self.selected.contains(i)).collect()
+            } else {
+                self.ids.get(self.cursor.unwrap_or(0)).copied().into_iter().collect()
+            };
+            if copy_names || copy_folders {
+                let what = if copy_names { 1 } else { 2 };
+                let mut parts: Vec<String> = ids.iter().map(|id| self.entry_text(*id, what)).collect();
+                parts.dedup();
+                if !parts.is_empty() {
+                    ctx.copy_text(parts.join("\r\n"));
+                    let msg = if copy_names { "Name copied" } else { "Folder path copied" };
+                    self.message = Some((msg.into(), Instant::now()));
+                }
+            }
+            if let Some(id) = ids.first() {
+                if show_folder {
+                    open_path(&self.entry_text(*id, 0));
+                } else if admin_open {
+                    crate::platform::open_as_admin(&self.entry_text(*id, 0));
+                }
+            }
             return;
         }
         if typing && (down || enter) {
