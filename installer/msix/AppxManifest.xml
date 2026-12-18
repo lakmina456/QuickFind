@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  MSIX package manifest. release.yml fills in the tokens and packs it with makeappx when the
+  repository variable MSIX_PUBLISHER is set. MSIX_PUBLISHER must be exactly the subject of the
+  signing certificate, for example "CN=Your Company, O=Your Company, C=LK".
+  Tokens: __VERSION__ (four parts, e.g. 0.3.0.0), __PUBLISHER__, __PUBLISHER_NAME__.
+-->
+<Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+         xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+         xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+         IgnorableNamespaces="uap rescap">
+  <Identity Name="QuickFind" Publisher="__PUBLISHER__" Version="__VERSION__" ProcessorArchitecture="x64" />
+  <Properties>
+    <DisplayName>QuickFind</DisplayName>
+    <PublisherDisplayName>__PUBLISHER_NAME__</PublisherDisplayName>
+    <Logo>Assets\StoreLogo.png</Logo>
+  </Properties>
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.17763.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+  <Resources>
+    <Resource Language="en-us" />
+  </Resources>
+  <Applications>
+    <Application Id="QuickFind" Executable="QuickFind.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements DisplayName="QuickFind" Description="Find any file on your PC in milliseconds"
+                          BackgroundColor="transparent" Square150x150Logo="Assets\Square150x150Logo.png"
+                          Square44x44Logo="Assets\Square44x44Logo.png" />
+    </Application>
+  </Applications>
+  <Capabilities>
+    <!-- A desktop app that reads the whole disk needs full trust. -->
+    <rescap:Capability Name="runFullTrust" />
+  </Capabilities>
+</Package>

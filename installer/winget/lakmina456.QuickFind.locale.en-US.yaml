@@ -1,0 +1,19 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.6.0.schema.json
+PackageIdentifier: lakmina456.QuickFind
+PackageVersion: __VERSION__
+PackageLocale: en-US
+Publisher: __PUBLISHER__
+PublisherUrl: https://github.com/lakmina456
+PackageName: QuickFind
+PackageUrl: https://github.com/lakmina456/QuickFind
+License: See repository
+ShortDescription: Find any file on your PC in milliseconds.
+Description: A fast, light file search for Windows that keeps a live index of every file name on your drives.
+Tags:
+  - search
+  - files
+  - everything
+  - finder
+ReleaseNotesUrl: https://github.com/lakmina456/QuickFind/releases/tag/v__VERSION__
+ManifestType: defaultLocale
+ManifestVersion: 1.6.0

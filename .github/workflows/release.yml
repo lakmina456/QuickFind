@@ -20,6 +20,11 @@ jobs:
       # The signer's name as Windows shows it (the certificate's common name). Built into the exe,
       # so a running copy only runs updates signed by this publisher (see app/src/trust.rs).
       QUICKFIND_PUBLISHER: ${{ vars.QUICKFIND_PUBLISHER }}
+      # Per-machine MSI: built only when the UpgradeCode (a GUID that must never change) is set.
+      MSI_UPGRADE_CODE: ${{ vars.MSI_UPGRADE_CODE }}
+      MSI_MANUFACTURER: ${{ vars.MSI_MANUFACTURER || 'lakmina456' }}
+      # MSIX: built only when the certificate subject is set (it must match the signing certificate).
+      MSIX_PUBLISHER: ${{ vars.MSIX_PUBLISHER }}
     steps:
       - uses: actions/checkout@v4
       # The in-app updater compares the running version (Cargo.toml) with the release tag.
@@ -71,6 +76,34 @@ jobs:
           choco install innosetup -y --no-progress
           $v = "${{ github.ref_name }}".TrimStart('v')
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DAppVersion=$v" installer\QuickFind.iss
+      - name: MSI (per machine)
+        if: env.MSI_UPGRADE_CODE != ''
+        run: |
+          dotnet tool install --global wix --version 5.0.2
+          $v = "${{ github.ref_name }}".TrimStart('v') -replace '-.*$',''
+          wix build installer\wix\QuickFind.wxs -arch x64 -d Version=$v -d "UpgradeCode=$env:MSI_UPGRADE_CODE" `
+            -d "Manufacturer=$env:MSI_MANUFACTURER" -d ExePath=app\target\release\QuickFind.exe `
+            -d IconPath=app\assets\QuickFind.ico -o "dist\QuickFind-$v-x64.msi"
+          if ($LASTEXITCODE -ne 0) { throw "wix build failed" }
+      - name: Skip MSI
+        if: env.MSI_UPGRADE_CODE == ''
+        run: Write-Host "::warning::No MSI built. Set the repository variable MSI_UPGRADE_CODE (a new GUID, kept forever) to build one."
+      - name: MSIX
+        if: env.MSIX_PUBLISHER != ''
+        run: |
+          $v = ("${{ github.ref_name }}".TrimStart('v') -replace '-.*$','') + '.0'
+          New-Item -ItemType Directory -Force msix\Assets | Out-Null
+          Copy-Item app\target\release\QuickFind.exe msix\
+          Add-Type -AssemblyName System.Drawing
+          $icon = New-Object System.Drawing.Icon("app\assets\QuickFind.ico", 256, 256)
+          foreach ($n in @(@('StoreLogo',50), @('Square150x150Logo',150), @('Square44x44Logo',44))) {
+            (New-Object System.Drawing.Bitmap($icon.ToBitmap(), $n[1], $n[1])).Save("msix\Assets\$($n[0]).png")
+          }
+          (Get-Content installer\msix\AppxManifest.xml -Raw).Replace('__VERSION__', $v).Replace('__PUBLISHER__', $env:MSIX_PUBLISHER).Replace('__PUBLISHER_NAME__', $env:MSI_MANUFACTURER) |
+            Set-Content msix\AppxManifest.xml -Encoding utf8
+          $sdk = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\makeappx.exe" | Sort-Object FullName | Select-Object -Last 1
+          & $sdk.FullName pack /d msix /p "dist\QuickFind-$v-x64.msix" /o
+          if ($LASTEXITCODE -ne 0) { throw "makeappx failed" }
 
       - name: Sign installer
         if: env.SIGN == 'true'
@@ -80,7 +113,7 @@ jobs:
           signing-account-name: ${{ secrets.AZURE_SIGNING_ACCOUNT }}
           certificate-profile-name: ${{ secrets.AZURE_CERT_PROFILE }}
           files-folder: ${{ github.workspace }}\dist
-          files-folder-filter: exe
+          files-folder-filter: exe,msi,msix
           files-folder-recurse: false
           file-digest: SHA256
           timestamp-rfc3161: http://timestamp.acs.microsoft.com
@@ -93,7 +126,7 @@ jobs:
       - name: Check signatures
         if: env.SIGN == 'true'
         run: |
-          $files = @("app\target\release\QuickFind.exe") + (Get-ChildItem dist\QuickFind-Setup-*.exe).FullName
+          $files = @("app\target\release\QuickFind.exe") + (Get-ChildItem dist\QuickFind-Setup-*.exe, dist\*.msi, dist\*.msix -ErrorAction SilentlyContinue).FullName
           foreach ($f in $files) {
             $s = Get-AuthenticodeSignature $f
             Write-Host "$f : $($s.Status) ($($s.SignerCertificate.Subject))"
@@ -115,10 +148,25 @@ jobs:
       # Must run after signing: signing changes the bytes.
       - name: Checksums
         run: |
-          $files = @("app\target\release\QuickFind.exe", "QuickFind-windows-x64.zip", "QuickFind-sbom.cdx.json") + (Get-ChildItem dist\QuickFind-Setup-*.exe).FullName
+          $files = @("app\target\release\QuickFind.exe", "QuickFind-windows-x64.zip", "QuickFind-sbom.cdx.json") + (Get-ChildItem dist\QuickFind-Setup-*.exe, dist\*.msi, dist\*.msix -ErrorAction SilentlyContinue).FullName
           $lines = foreach ($f in $files) { "{0}  {1}" -f (Get-FileHash $f -Algorithm SHA256).Hash.ToLower(), (Split-Path $f -Leaf) }
           [IO.File]::WriteAllText("SHA256SUMS.txt", (($lines -join "`n") + "`n"))
           Get-Content SHA256SUMS.txt
+
+      # winget manifests for this release, filled in and attached as a zip. Submitting them to
+      # microsoft/winget-pkgs is a separate pull request the maintainer opens (see installer/winget).
+      - name: winget manifests
+        run: |
+          $v = "${{ github.ref_name }}".TrimStart('v')
+          $setup = Get-ChildItem dist\QuickFind-Setup-*.exe | Select-Object -First 1
+          $hash = (Get-FileHash $setup.FullName -Algorithm SHA256).Hash
+          $url = "https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/$($setup.Name)"
+          New-Item -ItemType Directory -Force winget | Out-Null
+          foreach ($f in Get-ChildItem installer\winget\*.yaml) {
+            (Get-Content $f.FullName -Raw).Replace('__VERSION__', $v).Replace('__INSTALLER_URL__', $url).Replace('__INSTALLER_SHA256__', $hash).Replace('__PUBLISHER__', $env:MSI_MANUFACTURER) |
+              Set-Content "winget\$($f.Name)" -Encoding utf8
+          }
+          Compress-Archive winget\*.yaml QuickFind-winget-manifests.zip
 
       - uses: softprops/action-gh-release@v2
         with:
@@ -126,6 +174,9 @@ jobs:
             app/target/release/QuickFind.exe
             QuickFind-windows-x64.zip
             dist/QuickFind-Setup-*.exe
+            dist/*.msi
+            dist/*.msix
+            QuickFind-winget-manifests.zip
             SHA256SUMS.txt
             QuickFind-sbom.cdx.json
           prerelease: ${{ env.PRERELEASE == 'true' }}

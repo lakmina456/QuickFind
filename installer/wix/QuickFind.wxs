@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Per-machine MSI for QuickFind (WiX Toolset v4 or v5).
+
+  Build (release.yml does this when the repository variable MSI_UPGRADE_CODE is set):
+    wix build installer\wix\QuickFind.wxs -arch x64 -d Version=0.3.0 -d UpgradeCode={GUID}
+        -d Manufacturer="Your Company" -d ExePath=app\target\release\QuickFind.exe
+        -d IconPath=app\assets\QuickFind.ico -o dist\QuickFind-0.3.0-x64.msi
+
+  The UpgradeCode must never change once the first MSI ships: it is how Windows knows a new
+  MSI replaces the old one.
+
+  Silent install switches (documented in docs/admin-guide.md):
+    msiexec /i QuickFind-0.3.0-x64.msi /qn AUTOSTART=1 UPDATES=0 HOTKEY="Ctrl+Alt+F"
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="QuickFind"
+           Manufacturer="$(var.Manufacturer)"
+           Version="$(var.Version)"
+           UpgradeCode="$(var.UpgradeCode)"
+           Scope="perMachine"
+           Compressed="yes"
+           Language="1033">
+    <MajorUpgrade DowngradeErrorMessage="A newer version of QuickFind is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+
+    <Icon Id="QuickFind.ico" SourceFile="$(var.IconPath)" />
+    <Property Id="ARPPRODUCTICON" Value="QuickFind.ico" />
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/lakmina456/QuickFind" />
+
+    <!-- 1: start for every user at sign-in. -->
+    <Property Id="AUTOSTART" Value="0" Secure="yes" />
+    <!-- 0: turn updates off (writes the DisableUpdates policy). -->
+    <Property Id="UPDATES" Value="1" Secure="yes" />
+    <!-- Keys for the global hotkey (writes the Hotkey policy); empty leaves it to each user. -->
+    <Property Id="HOTKEY" Secure="yes" />
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="QuickFind">
+        <Component Id="MainExe">
+          <File Id="QuickFindExe" Source="$(var.ExePath)" KeyPath="yes" />
+        </Component>
+      </Directory>
+    </StandardDirectory>
+
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Component Id="StartMenuShortcut">
+        <Shortcut Id="StartMenu" Name="QuickFind" Description="Find any file on your PC"
+                  Target="[INSTALLFOLDER]QuickFind.exe" WorkingDirectory="INSTALLFOLDER" />
+        <RegistryValue Root="HKLM" Key="Software\QuickFind" Name="StartMenuShortcut" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+    </StandardDirectory>
+
+    <Component Id="AutoStart" Directory="INSTALLFOLDER" Condition="AUTOSTART = 1">
+      <RegistryValue Root="HKLM" Key="Software\Microsoft\Windows\CurrentVersion\Run" Name="QuickFind"
+                     Type="string" Value="&quot;[INSTALLFOLDER]QuickFind.exe&quot;" KeyPath="yes" />
+    </Component>
+    <Component Id="NoUpdates" Directory="INSTALLFOLDER" Condition="UPDATES = 0">
+      <RegistryValue Root="HKLM" Key="Software\Policies\QuickFind" Name="DisableUpdates" Type="integer" Value="1" KeyPath="yes" />
+    </Component>
+    <Component Id="HotkeyPolicy" Directory="INSTALLFOLDER" Condition="HOTKEY">
+      <RegistryValue Root="HKLM" Key="Software\Policies\QuickFind" Name="Hotkey" Type="string" Value="[HOTKEY]" KeyPath="yes" />
+    </Component>
+
+    <Feature Id="Main" Title="QuickFind">
+      <ComponentRef Id="MainExe" />
+      <ComponentRef Id="StartMenuShortcut" />
+      <ComponentRef Id="AutoStart" />
+      <ComponentRef Id="NoUpdates" />
+      <ComponentRef Id="HotkeyPolicy" />
+    </Feature>
+  </Package>
+</Wix>

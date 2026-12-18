@@ -75,6 +75,45 @@ reg add "HKLM\Software\Policies\QuickFind" /v DisableUpdates /t REG_DWORD /d 1 /
 reg add "HKLM\Software\Policies\QuickFind" /v ExcludeFolders /t REG_SZ /d "C:\Restricted;node_modules" /f
 ```
 
+## Installing on many PCs
+
+Each release can carry four packages:
+
+| Package | Installs to | Best for |
+|---|---|---|
+| `QuickFind-<version>-x64.msi` | Program Files, every user | Intune, Configuration Manager, Group Policy software install |
+| `QuickFind-<version>-x64.msix` | Per user, managed by Windows | Intune line-of-business app, Microsoft Store for Business |
+| `QuickFind-Setup-<version>.exe` | The user's own folder | People installing it themselves, winget |
+| `QuickFind-windows-x64.zip` | Anywhere | Portable use |
+
+The MSI and MSIX are built only when the release workflow has the repository variables
+`MSI_UPGRADE_CODE` and `MSIX_PUBLISHER` set (see the README's release section).
+
+### MSI properties
+
+```
+msiexec /i QuickFind-0.3.0-x64.msi /qn AUTOSTART=1 UPDATES=0 HOTKEY="Ctrl+Alt+F"
+```
+
+| Property | Default | Effect |
+|---|---|---|
+| `AUTOSTART` | `0` | `1` starts QuickFind for every user at sign-in (HKLM Run key). |
+| `UPDATES` | `1` | `0` writes the `DisableUpdates` policy, so the app never checks for updates. |
+| `HOTKEY` | empty | Writes the `Hotkey` policy with these keys, for example `Ctrl+Alt+F`. |
+
+A copy installed by the MSI never replaces itself: it lives in Program Files, so updates come
+from your deployment tool. Uninstall with `msiexec /x QuickFind-0.3.0-x64.msi /qn` or from
+Settings > Apps. Settings and the saved file list stay in each user's own folder (see below).
+
+### winget
+
+```
+winget install lakmina456.QuickFind
+```
+
+The release attaches `QuickFind-winget-manifests.zip` with the manifests for that version. Once
+they are in the winget catalog, `winget upgrade` keeps copies up to date.
+
 ## Where data is kept
 
 See [DATA.md](DATA.md) for every file and registry key QuickFind uses, and [SECURITY.md](SECURITY.md)
