@@ -689,6 +689,18 @@ impl App {
             )
         });
         let enter = enter && !admin_open && !show_folder;
+        // Ctrl+1..Ctrl+9 open the saved searches in sidebar order (pinned first).
+        let numbered = ctx.input_mut(|i| {
+            [Key::Num1, Key::Num2, Key::Num3, Key::Num4, Key::Num5, Key::Num6, Key::Num7, Key::Num8, Key::Num9]
+                .iter()
+                .position(|k| i.consume_key(egui::Modifiers::COMMAND, *k))
+        });
+        if let Some(b) = numbered.and_then(|n| self.bookmarks.get(n).cloned()) {
+            self.query = b.query;
+            self.filter = b.filter;
+            self.focus_search = true;
+            self.results_focus = false;
+        }
         let toggles = ctx.input_mut(|i| {
             [Key::I, Key::B, Key::U, Key::M, Key::R, Key::F, Key::A, Key::C, Key::D, Key::T, Key::W, Key::K]
                 .map(|k| i.consume_key(egui::Modifiers::COMMAND, k))

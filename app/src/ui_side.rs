@@ -1,6 +1,7 @@
 //! Left sidebar: locations with item counts, saved searches and the Index settings menu.
 
 use super::App;
+use crate::bookmarks;
 use crate::platform::thousands;
 use crate::theme::{self, Pal};
 use eframe::egui::{self, pos2, vec2, Align, Align2, CursorIcon, Layout, Margin, RichText, Sense};
@@ -40,9 +41,30 @@ impl App {
                     ui.add_space(4.0);
                     let marks = self.bookmarks.clone();
                     let mut open = None;
-                    for b in &marks {
-                        if nav_row(ui, &pal, "\u{2606}", &b.name, "", false).clicked() {
+                    let mut edit: Option<(usize, u8)> = None;
+                    for (i, b) in marks.iter().enumerate() {
+                        let glyph = if b.pinned { "\u{2605}" } else { "\u{2606}" };
+                        let hint = if i < 9 { format!("Ctrl+{}", i + 1) } else { String::new() };
+                        let resp = nav_row(ui, &pal, glyph, &b.name, &hint, false);
+                        if resp.clicked() {
                             open = Some(b.clone());
+                        }
+                        resp.context_menu(|ui| {
+                            let actions =
+                                [(if b.pinned { "Unpin" } else { "Pin to top" }, 0u8), ("Move up", 1), ("Move down", 2), ("Remove", 3)];
+                            for (label, code) in actions {
+                                if ui.button(label).clicked() {
+                                    edit = Some((i, code));
+                                    ui.close_menu();
+                                }
+                            }
+                        });
+                    }
+                    if let Some((i, code)) = edit {
+                        match code {
+                            0 => bookmarks::toggle_pin(&mut self.bookmarks, i),
+                            1 | 2 => bookmarks::nudge(&mut self.bookmarks, i, code == 1),
+                            _ => bookmarks::remove(&mut self.bookmarks, i),
                         }
                     }
                     if let Some(b) = open {

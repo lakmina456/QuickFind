@@ -152,7 +152,11 @@ impl App {
                 }
             });
             let fname = FILTERS[self.filter].0;
-            if let Some(b) = bookmarks::menu(ui, &mut self.bookmarks, &self.query, self.filter, fname) {
+            let (open, note) = bookmarks::menu(ui, &mut self.bookmarks, &self.query, self.filter, fname);
+            if let Some(n) = note {
+                self.message = Some((n, std::time::Instant::now()));
+            }
+            if let Some(b) = open {
                 self.query = b.query;
                 self.filter = b.filter;
                 self.focus_search = true;
