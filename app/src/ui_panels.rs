@@ -113,6 +113,18 @@ impl App {
                 }
             });
             ui.separator();
+            if crate::policy::any_set() {
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new("Some settings are managed by your organization.").size(12.5).color(pal.dim));
+                    if ui.small_button("Reload").on_hover_text("Read the policy again").clicked() {
+                        crate::policy::reload();
+                        self.settings = crate::settings::Settings::load();
+                        self.settings.apply_rules();
+                        self.settings.apply_hotkey();
+                    }
+                });
+                ui.add_space(4.0);
+            }
             match self.opt_tab {
                 0 => {
                     ui.label(RichText::new("Appearance").strong());
@@ -160,13 +172,19 @@ impl App {
                     changed |= self.history_options(ui, pal);
                     ui.add_space(8.0);
                     ui.label(RichText::new("Updates").strong());
+                    let updates_off = crate::policy::is_set("DisableUpdates");
                     ui.horizontal(|ui| {
-                        if ui.checkbox(&mut self.settings.update_check, "Check for updates automatically").changed() {
-                            crate::update::Updater::set_auto(self.settings.update_check);
-                            changed = true;
-                        }
-                        if ui.button("Check now").clicked() {
-                            check_now = true;
+                        let r = ui.add_enabled_ui(!updates_off, |ui| {
+                            if ui.checkbox(&mut self.settings.update_check, "Check for updates automatically").changed() {
+                                crate::update::Updater::set_auto(self.settings.update_check);
+                                changed = true;
+                            }
+                            if ui.button("Check now").clicked() {
+                                check_now = true;
+                            }
+                        });
+                        if updates_off {
+                            r.response.on_disabled_hover_text(crate::policy::note("DisableUpdates"));
                         }
                     });
                     ui.label(
@@ -188,10 +206,24 @@ impl App {
                 }
                 1 => {
                     ui.label(RichText::new("Drives to index").strong());
-                    if ui.checkbox(&mut self.settings.include_extra, "Include USB and network drives").changed() {
+                    let extra_locked = crate::policy::is_set("IncludeRemovable");
+                    let r = ui.add_enabled(
+                        !extra_locked,
+                        egui::Checkbox::new(&mut self.settings.include_extra, "Include USB and network drives"),
+                    );
+                    if r.changed() {
                         rules_changed = true;
                     }
+                    if extra_locked {
+                        r.on_disabled_hover_text(crate::policy::note("IncludeRemovable"));
+                    }
+                    let forced_off = crate::policy::drives_off();
                     for d in scan::fixed_drives() {
+                        if forced_off.iter().any(|x| x.eq_ignore_ascii_case(&d)) {
+                            ui.add_enabled(false, egui::Checkbox::new(&mut false, &d))
+                                .on_disabled_hover_text(crate::policy::note("DrivesOff"));
+                            continue;
+                        }
                         let mut on = !self.settings.drives_off.iter().any(|x| x.eq_ignore_ascii_case(&d));
                         if ui.checkbox(&mut on, &d).changed() {
                             self.settings.drives_off.retain(|x| !x.eq_ignore_ascii_case(&d));
@@ -204,6 +236,13 @@ impl App {
                     ui.add_space(8.0);
                     ui.label(RichText::new("Excluded folders").strong());
                     ui.label(RichText::new("One per line: a folder name such as node_modules, or a full path.").size(12.0).color(pal.dim));
+                    let forced = crate::policy::exclude_folders();
+                    if !forced.is_empty() {
+                        ui.label(
+                            RichText::new(format!("Always left out by your organization: {}", forced.join(", "))).size(12.0).color(pal.dim),
+                        )
+                        .on_hover_text(crate::policy::note("ExcludeFolders"));
+                    }
                     rules_changed |= ui
                         .add(egui::TextEdit::multiline(&mut self.settings.exclude).desired_rows(5).desired_width(f32::INFINITY))
                         .changed();
@@ -270,12 +309,22 @@ impl App {
             changed |= ui.checkbox(&mut self.settings.suggest, "Suggest earlier searches while typing (Tab accepts)").changed();
         });
         if forced {
-            ui.label(RichText::new("Your administrator has turned search history off.").size(12.0).color(pal.dim));
+            ui.label(RichText::new(crate::policy::note("DisableHistory")).size(12.0).color(pal.dim));
         }
         changed
     }
 
     fn hotkey_options(&mut self, ui: &mut egui::Ui, pal: theme::Pal) -> bool {
+        if crate::policy::is_set("Hotkey") {
+            let keys = if self.settings.hotkey { self.settings.hotkey_keys.clone() } else { "turned off".to_string() };
+            ui.label(format!("Hotkey: {keys}"));
+            ui.label(RichText::new(crate::policy::note("Hotkey")).size(12.0).color(pal.dim));
+            return false;
+        }
+        self.hotkey_editor(ui, pal)
+    }
+
+    fn hotkey_editor(&mut self, ui: &mut egui::Ui, pal: theme::Pal) -> bool {
         let mut changed = false;
         if self.ext.hotkey_edit.is_empty() {
             self.ext.hotkey_edit = self.settings.hotkey_keys.clone();

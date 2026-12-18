@@ -253,7 +253,7 @@ impl App {
             palette_query: String::new(),
             palette_idx: 0,
             drive_labels: Vec::new(),
-            start_with_windows: crate::sysinfo::startup_enabled(),
+            start_with_windows: enforce_startup_policy(),
             copied_path: false,
             prev_total: 0,
             theme_dirty: false,
@@ -974,5 +974,17 @@ impl App {
             }
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
         }
+    }
+}
+
+/// Start with Windows as policy forces it (fixing the Run entry if needed), else as the user set it.
+fn enforce_startup_policy() -> bool {
+    let current = crate::sysinfo::startup_enabled();
+    match crate::policy::start_with_windows() {
+        Some(want) if want != current => {
+            crate::sysinfo::set_startup(want);
+            want
+        }
+        _ => current,
     }
 }

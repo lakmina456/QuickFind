@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="utf-8"?>
+<policyDefinitionResources xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" revision="1.0" schemaVersion="1.0" xmlns="http://schemas.microsoft.com/GroupPolicy/2006/07/PolicyDefinitions">
+  <displayName>QuickFind</displayName>
+  <description>Settings for the QuickFind file search app.</description>
+  <resources>
+    <stringTable>
+      <string id="QuickFind">QuickFind</string>
+      <string id="SUPPORTED_QuickFind_03">QuickFind 0.3 and later</string>
+      <string id="DisableUpdates">Turn off update checks</string>
+      <string id="DisableUpdates_Help">Stops QuickFind from checking for, downloading or installing updates, including the Check now button.
+
+Enabled: updates are off.
+Disabled or not configured: each user decides in Options.</string>
+      <string id="DisableContentSearch">Turn off searching file contents</string>
+      <string id="DisableContentSearch_Help">Stops content: searches and the Search file contents option, so QuickFind never opens files to read their text.
+
+Enabled: content search is off.
+Disabled or not configured: each user decides.</string>
+      <string id="DisableHistory">Turn off search history</string>
+      <string id="DisableHistory_Help">QuickFind keeps no search history and offers no suggestions from earlier searches.
+
+Enabled: history is off.
+Disabled or not configured: each user decides.</string>
+      <string id="IncludeRemovable">Index USB and network drives</string>
+      <string id="IncludeRemovable_Help">Enabled: USB and network drives are indexed.
+Disabled: they are never indexed.
+Not configured: each user decides.</string>
+      <string id="StartWithWindows">Start QuickFind with Windows</string>
+      <string id="StartWithWindows_Help">Enabled: QuickFind starts when the user signs in.
+Disabled: it never starts by itself.
+Not configured: each user decides.</string>
+      <string id="DisableEventLog">Don't write to the Windows event log</string>
+      <string id="DisableEventLog_Help">Enabled: QuickFind writes errors only to its own log files.
+Disabled or not configured: errors also go to the Application event log (source QuickFind).</string>
+      <string id="DisableTelemetry">Turn off telemetry and crash upload</string>
+      <string id="DisableTelemetry_Help">Enabled: QuickFind never sends usage data or crash reports, whatever the user chooses.
+Disabled or not configured: both stay opt-in for each user.</string>
+      <string id="DisableCustomActions">Hide custom actions</string>
+      <string id="DisableCustomActions_Help">Enabled: user-defined actions (commands run on selected files) are hidden and never run.
+Disabled or not configured: users can add their own actions.</string>
+      <string id="Hotkey">Set the global hotkey</string>
+      <string id="Hotkey_Help">The keys that show QuickFind from anywhere, for example Ctrl+Alt+Space. Leave the box empty to turn the hotkey off.</string>
+      <string id="ExcludeFolders">Always leave these folders out of the index</string>
+      <string id="ExcludeFolders_Help">Folder names (such as node_modules) or full paths (such as C:\Restricted), separated by semicolons. Users can add more folders but cannot remove these.</string>
+      <string id="DrivesOff">Never index these drives</string>
+      <string id="DrivesOff_Help">Drive letters separated by semicolons, for example D:;E:</string>
+      <string id="UpdateFeedUrl">Use an internal update feed</string>
+      <string id="UpdateFeedUrl_Help">An https address that answers in the same JSON format as GitHub's latest-release API. QuickFind checks this address instead of GitHub.</string>
+      <string id="PinVersion">Keep QuickFind at one version</string>
+      <string id="PinVersion_Help">QuickFind never offers a version other than this one, for example 0.3.0.</string>
+      <string id="TelemetryEndpoint">Send opt-in telemetry to this address</string>
+      <string id="TelemetryEndpoint_Help">An https address that receives opt-in usage data and crash reports from users who turn them on.</string>
+    </stringTable>
+    <presentationTable>
+      <presentation id="Hotkey">
+        <textBox refId="Hotkey_Text"><label>Hotkey:</label></textBox>
+      </presentation>
+      <presentation id="ExcludeFolders">
+        <textBox refId="ExcludeFolders_Text"><label>Folders:</label></textBox>
+      </presentation>
+      <presentation id="DrivesOff">
+        <textBox refId="DrivesOff_Text"><label>Drives:</label></textBox>
+      </presentation>
+      <presentation id="UpdateFeedUrl">
+        <textBox refId="UpdateFeedUrl_Text"><label>Feed address:</label></textBox>
+      </presentation>
+      <presentation id="PinVersion">
+        <textBox refId="PinVersion_Text"><label>Version:</label></textBox>
+      </presentation>
+      <presentation id="TelemetryEndpoint">
+        <textBox refId="TelemetryEndpoint_Text"><label>Address:</label></textBox>
+      </presentation>
+    </presentationTable>
+  </resources>
+</policyDefinitionResources>

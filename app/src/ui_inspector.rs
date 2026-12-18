@@ -317,6 +317,12 @@ impl App {
                 self.settings.junk = !self.settings.junk;
                 self.settings.apply_rules();
             }
+            Cmd::ToggleStartup if crate::policy::is_set("StartWithWindows") => {
+                self.message = Some((crate::policy::note("StartWithWindows"), std::time::Instant::now()));
+            }
+            Cmd::ToggleContent if crate::policy::content_search_off() => {
+                self.message = Some((crate::policy::note("DisableContentSearch"), std::time::Instant::now()));
+            }
             Cmd::ToggleStartup => {
                 self.start_with_windows = !self.start_with_windows;
                 crate::sysinfo::set_startup(self.start_with_windows);

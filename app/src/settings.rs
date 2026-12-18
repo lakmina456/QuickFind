@@ -86,7 +86,15 @@ pub const ZOOM_MIN: f32 = 0.6;
 pub const ZOOM_MAX: f32 = 2.0;
 
 impl Settings {
+    /// The user's settings with policy applied on top (what the app runs with).
     pub fn load() -> Settings {
+        let mut s = Settings::load_user();
+        crate::policy::apply(&mut s);
+        s
+    }
+
+    /// The user's own settings from settings.txt, without policy.
+    pub fn load_user() -> Settings {
         let mut s = Settings::default();
         let Ok(text) = std::fs::read_to_string(file()) else { return s };
         // Settings saved by a version before the welcome page: this person is not new.
@@ -135,7 +143,18 @@ impl Settings {
         s
     }
 
+    /// Save, keeping the user's own value for anything policy controls.
     pub fn save(&self) {
+        if crate::policy::any_set() {
+            let mut me = self.clone();
+            crate::policy::restore_user_values(&mut me, &Settings::load_user());
+            me.write();
+        } else {
+            self.write();
+        }
+    }
+
+    fn write(&self) {
         let f = |b: bool| if b { "1" } else { "0" };
         let c = &self.columns;
         let o = &self.opts;
@@ -187,14 +206,18 @@ impl Settings {
         let exclude = self
             .exclude
             .lines()
+            .map(str::to_string)
+            .chain(crate::policy::exclude_folders())
             .map(|l| l.trim().trim_end_matches(crate::platform::is_sep).to_lowercase())
             .filter(|l| !l.is_empty())
             .collect();
+        let mut drives_off = self.drives_off.clone();
+        drives_off.extend(crate::policy::drives_off());
         scan::set_rules(Rules {
             exclude,
             hide_hidden: self.hide_hidden,
             hide_system: self.hide_system,
-            drives_off: self.drives_off.clone(),
+            drives_off,
             include_extra: self.include_extra,
             junk: self.junk,
         });

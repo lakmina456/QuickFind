@@ -326,6 +326,10 @@ impl<'a> Parser<'a> {
             }
         }
         if let Some(arg) = func("content:") {
+            if crate::policy::content_search_off() {
+                self.error.get_or_insert_with(|| "Searching file contents is turned off by your organization.".into());
+                return Some(leaf(Term::True, &mods));
+            }
             return Some(leaf(Term::Content(arg.to_lowercase()), &mods));
         }
         if let Some(arg) = func("ext:") {

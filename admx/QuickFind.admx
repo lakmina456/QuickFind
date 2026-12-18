@@ -1,0 +1,112 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Group Policy template for QuickFind. Copy this file to %SystemRoot%\PolicyDefinitions (or the
+     central store) and en-US\QuickFind.adml to its en-US folder. Intune: import both under
+     Devices > Configuration > Import ADMX. Values are written to HKLM or HKCU\Software\Policies\QuickFind;
+     the machine value wins when both are set. -->
+<policyDefinitions xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" revision="1.0" schemaVersion="1.0" xmlns="http://schemas.microsoft.com/GroupPolicy/2006/07/PolicyDefinitions">
+  <policyNamespaces>
+    <target prefix="quickfind" namespace="QuickFind.Policies.QuickFind" />
+    <using prefix="windows" namespace="Microsoft.Policies.Windows" />
+  </policyNamespaces>
+  <resources minRequiredRevision="1.0" />
+  <supportedOn>
+    <definitions>
+      <definition name="SUPPORTED_QuickFind_03" displayName="$(string.SUPPORTED_QuickFind_03)" />
+    </definitions>
+  </supportedOn>
+  <categories>
+    <category name="QuickFind" displayName="$(string.QuickFind)" />
+  </categories>
+  <policies>
+    <policy name="DisableUpdates" class="Both" displayName="$(string.DisableUpdates)" explainText="$(string.DisableUpdates_Help)" key="Software\Policies\QuickFind" valueName="DisableUpdates">
+      <parentCategory ref="QuickFind" />
+      <supportedOn ref="SUPPORTED_QuickFind_03" />
+      <enabledValue><decimal value="1" /></enabledValue>
+      <disabledValue><decimal value="0" /></disabledValue>
+    </policy>
+    <policy name="DisableContentSearch" class="Both" displayName="$(string.DisableContentSearch)" explainText="$(string.DisableContentSearch_Help)" key="Software\Policies\QuickFind" valueName="DisableContentSearch">
+      <parentCategory ref="QuickFind" />
+      <supportedOn ref="SUPPORTED_QuickFind_03" />
+      <enabledValue><decimal value="1" /></enabledValue>
+      <disabledValue><decimal value="0" /></disabledValue>
+    </policy>
+    <policy name="DisableHistory" class="Both" displayName="$(string.DisableHistory)" explainText="$(string.DisableHistory_Help)" key="Software\Policies\QuickFind" valueName="DisableHistory">
+      <parentCategory ref="QuickFind" />
+      <supportedOn ref="SUPPORTED_QuickFind_03" />
+      <enabledValue><decimal value="1" /></enabledValue>
+      <disabledValue><decimal value="0" /></disabledValue>
+    </policy>
+    <policy name="IncludeRemovable" class="Both" displayName="$(string.IncludeRemovable)" explainText="$(string.IncludeRemovable_Help)" key="Software\Policies\QuickFind" valueName="IncludeRemovable">
+      <parentCategory ref="QuickFind" />
+      <supportedOn ref="SUPPORTED_QuickFind_03" />
+      <enabledValue><decimal value="1" /></enabledValue>
+      <disabledValue><decimal value="0" /></disabledValue>
+    </policy>
+    <policy name="StartWithWindows" class="Both" displayName="$(string.StartWithWindows)" explainText="$(string.StartWithWindows_Help)" key="Software\Policies\QuickFind" valueName="StartWithWindows">
+      <parentCategory ref="QuickFind" />
+      <supportedOn ref="SUPPORTED_QuickFind_03" />
+      <enabledValue><decimal value="1" /></enabledValue>
+      <disabledValue><decimal value="0" /></disabledValue>
+    </policy>
+    <policy name="DisableEventLog" class="Both" displayName="$(string.DisableEventLog)" explainText="$(string.DisableEventLog_Help)" key="Software\Policies\QuickFind" valueName="DisableEventLog">
+      <parentCategory ref="QuickFind" />
+      <supportedOn ref="SUPPORTED_QuickFind_03" />
+      <enabledValue><decimal value="1" /></enabledValue>
+      <disabledValue><decimal value="0" /></disabledValue>
+    </policy>
+    <policy name="DisableTelemetry" class="Both" displayName="$(string.DisableTelemetry)" explainText="$(string.DisableTelemetry_Help)" key="Software\Policies\QuickFind" valueName="DisableTelemetry">
+      <parentCategory ref="QuickFind" />
+      <supportedOn ref="SUPPORTED_QuickFind_03" />
+      <enabledValue><decimal value="1" /></enabledValue>
+      <disabledValue><decimal value="0" /></disabledValue>
+    </policy>
+    <policy name="DisableCustomActions" class="Both" displayName="$(string.DisableCustomActions)" explainText="$(string.DisableCustomActions_Help)" key="Software\Policies\QuickFind" valueName="DisableCustomActions">
+      <parentCategory ref="QuickFind" />
+      <supportedOn ref="SUPPORTED_QuickFind_03" />
+      <enabledValue><decimal value="1" /></enabledValue>
+      <disabledValue><decimal value="0" /></disabledValue>
+    </policy>
+    <policy name="Hotkey" class="Both" displayName="$(string.Hotkey)" explainText="$(string.Hotkey_Help)" presentation="$(presentation.Hotkey)" key="Software\Policies\QuickFind">
+      <parentCategory ref="QuickFind" />
+      <supportedOn ref="SUPPORTED_QuickFind_03" />
+      <elements>
+        <text id="Hotkey_Text" valueName="Hotkey" maxLength="1024" />
+      </elements>
+    </policy>
+    <policy name="ExcludeFolders" class="Both" displayName="$(string.ExcludeFolders)" explainText="$(string.ExcludeFolders_Help)" presentation="$(presentation.ExcludeFolders)" key="Software\Policies\QuickFind">
+      <parentCategory ref="QuickFind" />
+      <supportedOn ref="SUPPORTED_QuickFind_03" />
+      <elements>
+        <text id="ExcludeFolders_Text" valueName="ExcludeFolders" maxLength="1024" />
+      </elements>
+    </policy>
+    <policy name="DrivesOff" class="Both" displayName="$(string.DrivesOff)" explainText="$(string.DrivesOff_Help)" presentation="$(presentation.DrivesOff)" key="Software\Policies\QuickFind">
+      <parentCategory ref="QuickFind" />
+      <supportedOn ref="SUPPORTED_QuickFind_03" />
+      <elements>
+        <text id="DrivesOff_Text" valueName="DrivesOff" maxLength="1024" />
+      </elements>
+    </policy>
+    <policy name="UpdateFeedUrl" class="Both" displayName="$(string.UpdateFeedUrl)" explainText="$(string.UpdateFeedUrl_Help)" presentation="$(presentation.UpdateFeedUrl)" key="Software\Policies\QuickFind">
+      <parentCategory ref="QuickFind" />
+      <supportedOn ref="SUPPORTED_QuickFind_03" />
+      <elements>
+        <text id="UpdateFeedUrl_Text" valueName="UpdateFeedUrl" maxLength="1024" />
+      </elements>
+    </policy>
+    <policy name="PinVersion" class="Both" displayName="$(string.PinVersion)" explainText="$(string.PinVersion_Help)" presentation="$(presentation.PinVersion)" key="Software\Policies\QuickFind">
+      <parentCategory ref="QuickFind" />
+      <supportedOn ref="SUPPORTED_QuickFind_03" />
+      <elements>
+        <text id="PinVersion_Text" valueName="PinVersion" maxLength="1024" />
+      </elements>
+    </policy>
+    <policy name="TelemetryEndpoint" class="Both" displayName="$(string.TelemetryEndpoint)" explainText="$(string.TelemetryEndpoint_Help)" presentation="$(presentation.TelemetryEndpoint)" key="Software\Policies\QuickFind">
+      <parentCategory ref="QuickFind" />
+      <supportedOn ref="SUPPORTED_QuickFind_03" />
+      <elements>
+        <text id="TelemetryEndpoint_Text" valueName="TelemetryEndpoint" maxLength="1024" />
+      </elements>
+    </policy>
+  </policies>
+</policyDefinitions>

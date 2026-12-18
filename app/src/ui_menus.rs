@@ -160,7 +160,7 @@ impl App {
                 ch |= toggle(ui, &mut self.opts.diacritics, "Match diacritics", "Ctrl+M");
                 ui.separator();
                 ch |= toggle(ui, &mut self.opts.regex, "Enable regex", "Ctrl+R");
-                ch |= toggle(ui, &mut self.settings.content_search, "Search file contents", "");
+                ch |= managed_toggle(ui, &mut self.settings.content_search, "Search file contents", "DisableContentSearch");
                 if ui.add(egui::Button::new("New tab").shortcut_text("Ctrl+T")).clicked() {
                     self.new_tab();
                     ui.close_menu();
@@ -226,12 +226,12 @@ impl App {
                 }
                 ui.separator();
                 let mut ch = false;
-                if toggle(ui, &mut self.start_with_windows, "Start with Windows", "") {
+                if managed_toggle(ui, &mut self.start_with_windows, "Start with Windows", "StartWithWindows") {
                     crate::sysinfo::set_startup(self.start_with_windows);
                 }
                 ch |= toggle(ui, &mut self.settings.background, "Close to tray", "");
                 let label = format!("Global hotkey ({})", self.settings.hotkey_keys);
-                if toggle(ui, &mut self.settings.hotkey, &label, "") {
+                if managed_toggle(ui, &mut self.settings.hotkey, &label, "Hotkey") {
                     self.settings.apply_hotkey();
                     ch = true;
                 }
@@ -285,6 +285,16 @@ impl App {
 }
 
 /// A checkable menu entry. Returns true when it was flipped.
+/// A menu toggle that policy may lock: then it shows its value, greyed, with a note.
+fn managed_toggle(ui: &mut egui::Ui, v: &mut bool, label: &str, policy: &str) -> bool {
+    if crate::policy::is_set(policy) {
+        let text = if *v { format!("\u{2714}  {label}") } else { format!("     {label}") };
+        ui.add_enabled(false, egui::Button::new(text)).on_disabled_hover_text(crate::policy::note(policy));
+        return false;
+    }
+    toggle(ui, v, label, "")
+}
+
 fn toggle(ui: &mut egui::Ui, v: &mut bool, label: &str, shortcut: &str) -> bool {
     let text = if *v { format!("\u{2714}  {label}") } else { format!("     {label}") };
     if ui.add(egui::Button::new(text).shortcut_text(shortcut)).clicked() {
