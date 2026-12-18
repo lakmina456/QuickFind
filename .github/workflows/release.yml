@@ -23,6 +23,9 @@ jobs:
           $cargo = (Select-String -Path app\Cargo.toml -Pattern '^version\s*=\s*"([^"]+)"' | Select-Object -First 1).Matches[0].Groups[1].Value
           if ($tag -ne $cargo) { throw "Tag v$tag does not match app/Cargo.toml version $cargo. Run scripts\release.ps1 $tag to bump and tag." }
       - run: rustup toolchain install stable-x86_64-pc-windows-msvc --profile minimal
+      # Never ship a build whose tests fail.
+      - run: cargo test --release
+        working-directory: app
       - run: cargo build --release
         working-directory: app
 
