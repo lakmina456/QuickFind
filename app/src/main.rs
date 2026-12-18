@@ -4,6 +4,7 @@ mod actions;
 mod icons;
 mod tray;
 mod history;
+mod hotkey;
 mod sysinfo;
 mod widgets;
 mod bookmarks;

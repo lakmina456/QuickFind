@@ -103,6 +103,19 @@ pub struct App {
     auto_select: bool,
     updater: crate::update::Updater,
     show_update: bool,
+    /// State added for the enterprise plan, grouped so new features don't
+    /// have to touch the long constructor above.
+    ext: Extras,
+}
+
+#[derive(Default)]
+pub struct Extras {
+    /// Options > General: the hotkey being edited, and whether the next key press is captured.
+    hotkey_edit: String,
+    hotkey_recording: bool,
+    hotkey_error: Option<String>,
+    /// Last hotkey status shown, so each clash is announced once.
+    hotkey_seen: u64,
 }
 
 /// One search tab: everything that makes up a search.
@@ -152,6 +165,7 @@ impl App {
         search::spawn(index.clone(), req_rx, rep_tx, cc.egui_ctx.clone());
         start_indexing(index.clone(), progress.clone(), cc.egui_ctx.clone(), screenshot.is_some());
         if screenshot.is_none() {
+            settings.apply_hotkey();
             let c = cc.egui_ctx.clone();
             crate::tray::start(move |ev| {
                 match ev {
@@ -230,6 +244,7 @@ impl App {
             auto_select: false,
             updater,
             show_update: false,
+            ext: Extras::default(),
         }
     }
 
@@ -496,6 +511,17 @@ impl App {
             .collect()
     }
 
+    /// Tell the user once when the global hotkey could not be registered.
+    fn hotkey_notice(&mut self) {
+        let (serial, status) = crate::tray::hotkey_status();
+        if serial != self.ext.hotkey_seen {
+            self.ext.hotkey_seen = serial;
+            if let Some(Err(msg)) = status {
+                self.message = Some((msg, Instant::now()));
+            }
+        }
+    }
+
     /// Selected ids in list order.
     fn selected_ids(&self) -> Vec<u32> {
         self.ids.iter().copied().filter(|i| self.selected.contains(i)).collect()
@@ -755,6 +781,7 @@ impl eframe::App for App {
             self.auto_select = false;
         }
         self.pump_search();
+        self.hotkey_notice();
         self.keyboard(ctx);
         self.refresh_preview(ctx);
         self.handle_drops(ctx);

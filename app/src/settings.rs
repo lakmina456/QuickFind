@@ -25,6 +25,8 @@ pub struct Settings {
     /// Leave out junk: Temp, caches, Recycle Bin, ~$ lock files, VCS and node_modules folders.
     pub junk: bool,
     pub hotkey: bool,
+    /// The global hotkey's keys, e.g. "Ctrl+Alt+Space".
+    pub hotkey_keys: String,
     pub content_search: bool,
     /// Look for a new release on GitHub shortly after start (and daily while running).
     pub update_check: bool,
@@ -52,6 +54,7 @@ impl Default for Settings {
             accent: "blue".to_string(),
             junk: true,
             hotkey: true,
+            hotkey_keys: crate::hotkey::DEFAULT.to_string(),
             content_search: false,
             update_check: true,
             skip_version: String::new(),
@@ -95,6 +98,7 @@ impl Settings {
                 "accent" => s.accent = v.to_string(),
                 "junk" => s.junk = b,
                 "hotkey" => s.hotkey = b,
+                "hotkey_keys" if !v.trim().is_empty() => s.hotkey_keys = v.trim().to_string(),
                 "content_search" => s.content_search = b,
                 "update_check" => s.update_check = b,
                 "skip_version" => s.skip_version = v.to_string(),
@@ -135,6 +139,7 @@ impl Settings {
             ("accent", self.accent.clone()),
             ("junk", f(self.junk).to_string()),
             ("hotkey", f(self.hotkey).to_string()),
+            ("hotkey_keys", self.hotkey_keys.clone()),
             ("content_search", f(self.content_search).to_string()),
             ("update_check", f(self.update_check).to_string()),
             ("skip_version", self.skip_version.clone()),
@@ -163,5 +168,20 @@ impl Settings {
             include_extra: self.include_extra,
             junk: self.junk,
         });
+    }
+}
+
+impl Settings {
+    /// Register (or remove) the global hotkey as these settings say.
+    pub fn apply_hotkey(&self) {
+        let spec = if self.hotkey {
+            let keys = crate::hotkey::parse(&self.hotkey_keys)
+                .map(|hk| (hk, self.hotkey_keys.clone()))
+                .unwrap_or_else(|_| (crate::hotkey::parse(crate::hotkey::DEFAULT).unwrap(), crate::hotkey::DEFAULT.to_string()));
+            Some(keys)
+        } else {
+            None
+        };
+        crate::tray::set_hotkey(spec);
     }
 }

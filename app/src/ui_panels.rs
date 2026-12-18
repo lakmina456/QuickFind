@@ -46,7 +46,10 @@ impl App {
                     });
                     changed |= ui.checkbox(&mut self.settings.preview, "Show preview pane").changed();
                     changed |= ui.checkbox(&mut self.status_bar, "Show status bar").changed();
-                    changed |= ui.checkbox(&mut self.settings.background, "Closing the window minimizes it (Ctrl+Alt+Space brings it back)").changed();
+                    changed |= ui.checkbox(&mut self.settings.background, "Closing the window minimizes it (the hotkey brings it back)").changed();
+                    ui.add_space(8.0);
+                    ui.label(RichText::new("Global hotkey").strong());
+                    changed |= self.hotkey_options(ui, pal);
                     ui.add_space(8.0);
                     ui.label(RichText::new("Updates").strong());
                     ui.horizontal(|ui| {
@@ -124,6 +127,66 @@ impl App {
             rebuild(self.index.clone(), self.progress.clone(), ctx.clone());
             self.message = Some(("Rebuilding the index...".into(), Instant::now()));
         }
+    }
+
+    /// The hotkey row in Options: on/off, a "press keys" box, Apply, and whether it works.
+    fn hotkey_options(&mut self, ui: &mut egui::Ui, pal: theme::Pal) -> bool {
+        let mut changed = false;
+        if self.ext.hotkey_edit.is_empty() {
+            self.ext.hotkey_edit = self.settings.hotkey_keys.clone();
+        }
+        if ui.checkbox(&mut self.settings.hotkey, "Show QuickFind from anywhere with a hotkey").changed() {
+            self.settings.apply_hotkey();
+            changed = true;
+        }
+        ui.horizontal(|ui| {
+            if self.ext.hotkey_recording {
+                let pressed = ui.ctx().input(|i| {
+                    i.events.iter().find_map(|e| match e {
+                        egui::Event::Key { key, pressed: true, modifiers, .. } => Some((*modifiers, *key)),
+                        _ => None,
+                    })
+                });
+                if let Some((m, k)) = pressed {
+                    if k == egui::Key::Escape {
+                        self.ext.hotkey_recording = false;
+                    } else if let Some(text) = crate::hotkey::from_egui(m, k) {
+                        self.ext.hotkey_edit = text;
+                        self.ext.hotkey_recording = false;
+                    }
+                }
+                ui.label(RichText::new("Press the keys\u{2026}  (Esc cancels)").color(pal.accent));
+                ui.ctx().request_repaint();
+            } else {
+                ui.add(egui::TextEdit::singleline(&mut self.ext.hotkey_edit).desired_width(170.0));
+                if ui.button("Record").on_hover_text("Press the keys you want").clicked() {
+                    self.ext.hotkey_recording = true;
+                }
+            }
+            let differs = self.ext.hotkey_edit.trim() != self.settings.hotkey_keys;
+            if ui.add_enabled(differs && !self.ext.hotkey_recording, egui::Button::new("Apply")).clicked() {
+                match crate::hotkey::parse(&self.ext.hotkey_edit) {
+                    Ok(_) => {
+                        self.settings.hotkey_keys = self.ext.hotkey_edit.trim().to_string();
+                        self.settings.hotkey = true;
+                        self.settings.apply_hotkey();
+                        self.ext.hotkey_error = None;
+                        changed = true;
+                    }
+                    Err(e) => self.ext.hotkey_error = Some(e),
+                }
+            }
+        });
+        let (_, status) = crate::tray::hotkey_status();
+        let (text, color) = match (&self.ext.hotkey_error, status) {
+            (Some(e), _) => (e.clone(), Color32::from_rgb(200, 60, 70)),
+            (None, Some(Err(e))) => (e, Color32::from_rgb(200, 60, 70)),
+            (None, Some(Ok(label))) => (format!("{label} is working."), pal.dim),
+            (None, None) if self.settings.hotkey => ("The hotkey works only on Windows for now.".to_string(), pal.dim),
+            (None, None) => ("The hotkey is off.".to_string(), pal.dim),
+        };
+        ui.label(RichText::new(text).size(12.0).color(color));
+        changed
     }
 
     fn batch_window(&mut self, ctx: &egui::Context) {

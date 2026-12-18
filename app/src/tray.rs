@@ -1,7 +1,9 @@
-//! Notification-area (tray) icon and the Ctrl+Alt+Space hotkey, on one hidden message window.
+//! Notification-area (tray) icon and the global hotkey (Ctrl+Alt+Space by
+//! default, configurable), on one hidden message window.
 
-use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering};
-use std::sync::OnceLock;
+use crate::hotkey::Hotkey;
+use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU64, Ordering};
+use std::sync::{Mutex, OnceLock};
 
 #[derive(Clone, Copy)]
 pub enum Event {
@@ -12,11 +14,58 @@ pub enum Event {
 static CALLBACK: OnceLock<Box<dyn Fn(Event) + Send + Sync>> = OnceLock::new();
 static HWND_SAVED: AtomicIsize = AtomicIsize::new(0);
 static EXIT: AtomicBool = AtomicBool::new(false);
-static HOTKEY_ON: AtomicBool = AtomicBool::new(true);
+/// The hotkey wanted (None: off) and its label, e.g. "Ctrl+Alt+Space".
+static DESIRED: Mutex<Option<(Hotkey, String)>> = Mutex::new(None);
+/// Result of the last registration: Ok(label) or Err(message for the user).
+static STATUS: Mutex<Option<Result<String, String>>> = Mutex::new(None);
+static STATUS_SERIAL: AtomicU64 = AtomicU64::new(0);
 
-/// Turn the Ctrl+Alt+Space hotkey on or off.
-pub fn set_hotkey_enabled(on: bool) {
-    HOTKEY_ON.store(on, Ordering::SeqCst);
+#[cfg(windows)]
+const WM_REHOTKEY: u32 = 0x8000 + 3;
+
+/// Set (or with None, remove) the global hotkey. Takes effect at once when the
+/// tray window is running, else when it starts.
+pub fn set_hotkey(spec: Option<(Hotkey, String)>) {
+    if let Ok(mut d) = DESIRED.lock() {
+        *d = spec;
+    }
+    #[cfg(windows)]
+    {
+        let h = HWND_SAVED.load(Ordering::SeqCst);
+        if h != 0 {
+            unsafe {
+                windows_sys::Win32::UI::WindowsAndMessaging::PostMessageW(h as _, WM_REHOTKEY, 0, 0);
+            }
+        }
+    }
+}
+
+/// The outcome of the latest hotkey registration with a counter that changes
+/// each time: Ok(label) when it works, Err(text) when another app owns the keys.
+pub fn hotkey_status() -> (u64, Option<Result<String, String>>) {
+    let st = STATUS.lock().ok().and_then(|s| s.clone());
+    (STATUS_SERIAL.load(Ordering::SeqCst), st)
+}
+
+#[cfg(windows)]
+unsafe fn apply_hotkey(hwnd: windows_sys::Win32::Foundation::HWND) {
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{RegisterHotKey, UnregisterHotKey, MOD_NOREPEAT};
+    UnregisterHotKey(hwnd, 1);
+    let want = DESIRED.lock().ok().and_then(|d| d.clone());
+    let result = match want {
+        None => None,
+        Some((hk, label)) => {
+            if RegisterHotKey(hwnd, 1, hk.mods | MOD_NOREPEAT, hk.vk) != 0 {
+                Some(Ok(label))
+            } else {
+                Some(Err(format!("{label} is already used by another app, so QuickFind can't use it. Pick another hotkey in Tools > Options.")))
+            }
+        }
+    };
+    if let Ok(mut s) = STATUS.lock() {
+        *s = result;
+    }
+    STATUS_SERIAL.fetch_add(1, Ordering::SeqCst);
 }
 
 /// True when another copy of the program is already running (it is asked to show itself).
@@ -90,11 +139,8 @@ unsafe extern "system" fn wndproc(
         }
     };
     match msg {
-        WM_HOTKEY => {
-            if HOTKEY_ON.load(Ordering::SeqCst) {
-                fire(Event::Show);
-            }
-        }
+        WM_HOTKEY => fire(Event::Show),
+        WM_REHOTKEY => apply_hotkey(hwnd),
         m if m == 0x8000 + 2 => fire(Event::Show),
         WM_TRAY => match (lp & 0xFFFF) as u32 {
             WM_LBUTTONUP => fire(Event::Show),
@@ -128,7 +174,6 @@ unsafe extern "system" fn wndproc(
 #[cfg(windows)]
 unsafe fn run() {
     use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
-    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{RegisterHotKey, MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, VK_SPACE};
     use windows_sys::Win32::UI::Shell::{Shell_NotifyIconW, NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NOTIFYICONDATAW};
     use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
@@ -144,7 +189,7 @@ unsafe fn run() {
         return;
     }
     HWND_SAVED.store(hwnd as isize, Ordering::SeqCst);
-    RegisterHotKey(hwnd, 1, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, VK_SPACE as u32);
+    apply_hotkey(hwnd);
 
     let mut nid: NOTIFYICONDATAW = std::mem::zeroed();
     nid.cbSize = std::mem::size_of::<NOTIFYICONDATAW>() as u32;
@@ -157,7 +202,11 @@ unsafe fn run() {
     if nid.hIcon.is_null() {
         nid.hIcon = LoadIconW(std::ptr::null_mut(), IDI_APPLICATION);
     }
-    for (i, c) in "QuickFind  (Ctrl+Alt+Space)".encode_utf16().enumerate().take(127) {
+    let tip = match DESIRED.lock().ok().and_then(|d| d.clone()) {
+        Some((_, label)) => format!("QuickFind  ({label})"),
+        None => "QuickFind".to_string(),
+    };
+    for (i, c) in tip.encode_utf16().enumerate().take(127) {
         nid.szTip[i] = c;
     }
     Shell_NotifyIconW(NIM_ADD, &nid);

@@ -193,8 +193,9 @@ impl App {
                     crate::sysinfo::set_startup(self.start_with_windows);
                 }
                 ch |= toggle(ui, &mut self.settings.background, "Close to tray", "");
-                if toggle(ui, &mut self.settings.hotkey, "Global hotkey (Ctrl+Alt+Space)", "") {
-                    crate::tray::set_hotkey_enabled(self.settings.hotkey);
+                let label = format!("Global hotkey ({})", self.settings.hotkey_keys);
+                if toggle(ui, &mut self.settings.hotkey, &label, "") {
+                    self.settings.apply_hotkey();
                     ch = true;
                 }
                 if ch {
