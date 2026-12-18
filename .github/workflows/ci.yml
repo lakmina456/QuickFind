@@ -8,6 +8,7 @@ permissions:
 jobs:
   check:
     name: Test (${{ matrix.os }})
+    # Windows, Linux and macOS on every push, so the platform layer stays honest on all three.
     strategy:
       fail-fast: false
       matrix:
@@ -15,6 +16,8 @@ jobs:
           - os: windows-latest
             toolchain: stable-x86_64-pc-windows-msvc   # overrides rust-toolchain.toml (GNU)
           - os: ubuntu-latest
+            toolchain: stable
+          - os: macos-latest
             toolchain: stable
     runs-on: ${{ matrix.os }}
     env:
