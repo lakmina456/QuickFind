@@ -1,7 +1,8 @@
 //! The inspector card (preview, buttons and details) and the command palette.
 
+use super::open;
 use super::App;
-use crate::platform::{open, open_path};
+use crate::platform::open_path;
 use crate::preview::{Body, PdfState};
 use crate::theme;
 use crate::widgets;

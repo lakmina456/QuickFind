@@ -7,6 +7,7 @@ mod cli;
 mod dates;
 mod eventlog;
 mod filters;
+mod frecency;
 mod help;
 mod history;
 mod hotkey;

@@ -40,6 +40,8 @@ pub struct Reply {
     pub ids: Vec<u32>,
     pub error: Option<String>,
     pub millis: u128,
+    /// Fewer than a handful matched exactly, so close spellings follow the exact matches.
+    pub fuzzy: bool,
 }
 
 /// Items per drive letter (a..z) and in total, refreshed whenever the index changes.
@@ -70,6 +72,8 @@ pub fn spawn(index: Arc<RwLock<Index>>, rx: Receiver<Request>, tx: Sender<Reply>
     std::thread::spawn(move || {
         let mut name_order: Vec<u32> = Vec::new();
         let mut order_key = (u64::MAX, u64::MAX);
+        let mut boost: HashMap<u32, u16> = HashMap::new();
+        let mut boost_key = (u64::MAX, u64::MAX, u64::MAX);
         while let Ok(mut req) = rx.recv() {
             while let Ok(newer) = rx.try_recv() {
                 req = newer;
@@ -96,11 +100,24 @@ pub fn spawn(index: Arc<RwLock<Index>>, rx: Receiver<Request>, tx: Sender<Reply>
                 *DRIVE_COUNTS.lock() = counts;
                 INDEXED.store(total, std::sync::atomic::Ordering::Relaxed);
             }
+            let want = (key.0, key.1, crate::frecency::generation());
+            if want != boost_key {
+                boost = opened_ids(&idx, &name_order);
+                boost_key = want;
+            }
             // A bug in matching must not kill the search thread: answer with an error instead.
             let attempt = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                match run(&idx, &name_order, &req.text, &req.opts, req.sort, req.ascending, req.root.as_deref()) {
-                    Err(e) => Reply { serial: req.serial, epoch: idx.epoch, ids: Vec::new(), error: Some(e), millis: 0 },
-                    Ok(ids) => Reply { serial: req.serial, epoch: idx.epoch, ids, error: None, millis: start.elapsed().as_millis() },
+                let found = search(&idx, &name_order, &req.text, &req.opts, req.sort, req.ascending, req.root.as_deref(), &boost, true);
+                match found {
+                    Err(e) => Reply { serial: req.serial, epoch: idx.epoch, ids: Vec::new(), error: Some(e), millis: 0, fuzzy: false },
+                    Ok(f) => Reply {
+                        serial: req.serial,
+                        epoch: idx.epoch,
+                        ids: f.ids,
+                        error: None,
+                        millis: start.elapsed().as_millis(),
+                        fuzzy: f.fuzzy,
+                    },
                 }
             }));
             let reply = attempt.unwrap_or_else(|_| {
@@ -111,6 +128,7 @@ pub fn spawn(index: Arc<RwLock<Index>>, rx: Receiver<Request>, tx: Sender<Reply>
                     ids: Vec::new(),
                     error: Some("This search hit an internal error; details are in Help > Open logs folder.".into()),
                     millis: 0,
+                    fuzzy: false,
                 }
             });
             drop(idx);
@@ -129,7 +147,38 @@ pub fn name_order(idx: &Index) -> Vec<u32> {
     order
 }
 
-/// One search: match, keep duplicates only for `dupe:`, sort, and apply `count:`.
+/// Entry ids of the files the user opened from QuickFind, with how much each is boosted.
+/// `name_order` is sorted by folded name, so each path is found by a binary search on its name.
+fn opened_ids(idx: &Index, name_order: &[u32]) -> HashMap<u32, u16> {
+    let mut out = HashMap::new();
+    for (path, score) in crate::frecency::scores() {
+        let name = path.rsplit(crate::platform::is_sep).next().unwrap_or(&path);
+        let folded = crate::index::fold(name);
+        let start = name_order.partition_point(|&i| idx.fold(&idx.entries[i as usize]) < folded.as_str());
+        for &i in &name_order[start..] {
+            let e = &idx.entries[i as usize];
+            if idx.fold(e) != folded {
+                break;
+            }
+            if !e.deleted && idx.full_path(e) == path {
+                out.insert(i, score);
+            }
+        }
+    }
+    out
+}
+
+/// What a search found.
+pub struct Found {
+    pub ids: Vec<u32>,
+    /// Close spellings of the words typed were added after the exact matches.
+    pub fuzzy: bool,
+}
+
+/// Fewer exact matches than this, and close spellings are added after them.
+const FUZZY_BELOW: usize = 3;
+
+/// One search, exact matches only (the command line and tests).
 pub fn run(
     idx: &Index,
     name_order: &[u32],
@@ -139,6 +188,24 @@ pub fn run(
     ascending: bool,
     root: Option<&str>,
 ) -> Result<Vec<u32>, String> {
+    search(idx, name_order, text, opts, sort_key, ascending, root, &HashMap::new(), false).map(|f| f.ids)
+}
+
+/// One search: match, keep duplicates only for `dupe:`, sort (files opened often or lately first
+/// among equally good names), add close spellings when `fuzzy` is on and almost nothing matched,
+/// and apply `count:`.
+#[allow(clippy::too_many_arguments)]
+pub fn search(
+    idx: &Index,
+    name_order: &[u32],
+    text: &str,
+    opts: &Options,
+    sort_key: SortKey,
+    ascending: bool,
+    root: Option<&str>,
+    boost: &HashMap<u32, u16>,
+    fuzzy: bool,
+) -> Result<Found, String> {
     let q = compile(text, opts)?;
     let entries = &idx.entries;
     let mut ids: Vec<u32> = name_order
@@ -156,11 +223,40 @@ pub fn run(
         }
         ids.retain(|&i| counts[idx.fold(&entries[i as usize])] > 1);
     }
-    sort(idx, &q, &mut ids, sort_key, ascending);
+    sort(idx, &q, &mut ids, sort_key, ascending, boost);
+    let mut used_fuzzy = false;
+    if fuzzy && ids.len() < FUZZY_BELOW && q.count.is_none() && !q.dupe {
+        if let Some(words) = q.fuzzy_words() {
+            let exact: std::collections::HashSet<u32> = ids.iter().copied().collect();
+            let mut close: Vec<(u8, u32)> = name_order
+                .par_iter()
+                .filter_map(|&i| {
+                    let e = &entries[i as usize];
+                    // A newer search was typed: stop looking (the reply is thrown away anyway).
+                    if e.deleted || exact.contains(&i) || !under_root(root, idx, e) || stale() {
+                        return None;
+                    }
+                    crate::query::fuzzy_distance(&words, idx.fold(e)).map(|d| (d, i))
+                })
+                .collect();
+            if !close.is_empty() {
+                used_fuzzy = true;
+                let mut extra: Vec<u32> = if sort_key == SortKey::Name {
+                    close.par_sort_by_key(|&(d, i)| (d, std::cmp::Reverse(boost.get(&i).copied().unwrap_or(0))));
+                    close.into_iter().map(|(_, i)| i).collect()
+                } else {
+                    let mut v: Vec<u32> = close.into_iter().map(|(_, i)| i).collect();
+                    sort(idx, &q, &mut v, sort_key, ascending, boost);
+                    v
+                };
+                ids.append(&mut extra);
+            }
+        }
+    }
     if let Some(n) = q.count {
         ids.truncate(n);
     }
-    Ok(ids)
+    Ok(Found { ids, fuzzy: used_fuzzy })
 }
 
 /// Run one query the way the window does (sorted by name), for timing.
@@ -181,14 +277,16 @@ fn by_name(idx: &Index, a: &Entry, b: &Entry) -> Ordering {
     idx.fold(a).cmp(idx.fold(b)).then_with(|| idx.name(a).cmp(idx.name(b)))
 }
 
-fn sort(idx: &Index, q: &Query, ids: &mut [u32], key: SortKey, ascending: bool) {
+fn sort(idx: &Index, q: &Query, ids: &mut [u32], key: SortKey, ascending: bool, boost: &HashMap<u32, u16>) {
     let e = |i: &u32| &idx.entries[*i as usize];
     match key {
         // `ids` are already in name order; a stable sort on the fit keeps that order within each fit.
+        // Among equally good fits, files opened often or lately come first.
         SortKey::Name if !q.is_empty => {
-            let mut ranked: Vec<(u8, u32)> = ids.par_iter().map(|i| (q.rank(idx, e(i)), *i)).collect();
-            ranked.par_sort_by_key(|r| r.0);
-            for (slot, (_, i)) in ids.iter_mut().zip(ranked) {
+            let mut ranked: Vec<(u8, std::cmp::Reverse<u16>, u32)> =
+                ids.par_iter().map(|i| (q.rank(idx, e(i)), std::cmp::Reverse(boost.get(i).copied().unwrap_or(0)), *i)).collect();
+            ranked.par_sort_by_key(|r| (r.0, r.1));
+            for (slot, (_, _, i)) in ids.iter_mut().zip(ranked) {
                 *slot = i;
             }
         }
@@ -294,6 +392,11 @@ mod bench {
         let ms = t.elapsed().as_millis();
         total += ms;
         println!("{:<20} {:>8} hits {ms:>6} ms (sorted by size)", "a", hits.len());
+        let t = Instant::now();
+        let found = search(&idx, &order, "budjet summray", &opts, SortKey::Name, true, None, &HashMap::new(), true).unwrap();
+        let ms = t.elapsed().as_millis();
+        total += ms;
+        println!("{:<20} {:>8} hits {ms:>6} ms (close spellings)", "budjet summray", found.ids.len());
         println!("total {total} ms, budget {budget} ms");
         assert!(total <= budget, "search took {total} ms, over the {budget} ms budget");
     }
@@ -306,5 +409,38 @@ mod bench {
         let all = run(&idx, &order, "", &opts, SortKey::Name, true, None).unwrap().len();
         let pdf = run(&idx, &order, "ext:pdf", &opts, SortKey::Name, true, None).unwrap().len();
         assert!(pdf > 0 && pdf < all, "{pdf} of {all}");
+    }
+
+    #[test]
+    fn close_spellings_follow_exact_matches() {
+        let idx = synthetic(2_000);
+        let order = name_order(&idx);
+        let opts = crate::query::Options::default();
+        let none = HashMap::new();
+        // "invoise" matches nothing exactly; with close spellings on, invoices come back.
+        assert!(run(&idx, &order, "invoise", &opts, SortKey::Name, true, None).unwrap().is_empty());
+        let f = search(&idx, &order, "invoise", &opts, SortKey::Name, true, None, &none, true).unwrap();
+        assert!(f.fuzzy && !f.ids.is_empty());
+        assert!(f.ids.iter().all(|&i| idx.fold(&idx.entries[i as usize]).contains("invoice")));
+        // Plenty of exact matches: no close spellings are added.
+        let f = search(&idx, &order, "invoice", &opts, SortKey::Name, true, None, &none, true).unwrap();
+        assert!(!f.fuzzy);
+        // Regex and filters are never loosened.
+        assert!(!search(&idx, &order, "regex:invoise", &opts, SortKey::Name, true, None, &none, true).unwrap().fuzzy);
+    }
+
+    #[test]
+    fn opened_files_rank_first_among_equal_fits() {
+        let idx = synthetic(2_000);
+        let order = name_order(&idx);
+        let opts = crate::query::Options::default();
+        let plain = run(&idx, &order, "budget", &opts, SortKey::Name, true, None).unwrap();
+        let last = *plain.last().unwrap();
+        let boost: HashMap<u32, u16> = [(last, 50)].into_iter().collect();
+        let f = search(&idx, &order, "budget", &opts, SortKey::Name, true, None, &boost, true).unwrap();
+        let rank = |i: u32| crate::query::compile("budget", &opts).unwrap().rank(&idx, &idx.entries[i as usize]);
+        // The opened file moves to the front of the entries that fit as well as it does.
+        let first_same = f.ids.iter().position(|&i| rank(i) == rank(last)).unwrap();
+        assert_eq!(f.ids[first_same], last);
     }
 }

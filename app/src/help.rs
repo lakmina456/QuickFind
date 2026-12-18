@@ -6,6 +6,10 @@ Operators
   < >          Grouping
   \" \"          Exact phrase
 
+Close spellings
+  Plain words that find fewer than 3 files also
+  show names one or two typos away.
+
 Wildcards
   *            Zero or more characters
   ?            One character

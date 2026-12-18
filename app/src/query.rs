@@ -576,6 +576,7 @@ pub fn normalize(s: &str, case: bool, diacritics: bool) -> String {
 
 #[path = "query_match.rs"]
 mod matching;
+pub use matching::fuzzy_distance;
 
 #[cfg(test)]
 #[path = "query_tests.rs"]

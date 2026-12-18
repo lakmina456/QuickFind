@@ -436,7 +436,13 @@ impl App {
             t
         } else if self.has_active_search() {
             let n = self.ids.len() as u64;
-            let what = if n == 1 { "1 match".to_string() } else { format!("{} matches", thousands(n)) };
+            let what = if self.fuzzy {
+                format!("{} {}, including close spellings", thousands(n), if n == 1 { "match" } else { "matches" })
+            } else if n == 1 {
+                "1 match".to_string()
+            } else {
+                format!("{} matches", thousands(n))
+            };
             let time = if self.millis >= 1000 {
                 format!("  \u{b7}  {:.1} s", self.millis as f64 / 1000.0)
             } else if self.millis > 0 {

@@ -16,6 +16,89 @@ impl Query {
     }
 }
 
+impl Query {
+    /// The words to try with close spellings when a search finds almost nothing: only for searches
+    /// made of plain words (no regex, wildcards, filters, case or path options).
+    pub fn fuzzy_words(&self) -> Option<Vec<String>> {
+        let mut out = Vec::new();
+        if !plain_words(&self.root, &mut out) || out.is_empty() {
+            return None;
+        }
+        let words: Vec<String> =
+            out.iter().flat_map(|w| w.split(|c: char| !c.is_alphanumeric())).filter(|w| w.chars().count() >= 3).map(String::from).collect();
+        (!words.is_empty()).then_some(words)
+    }
+}
+
+fn plain_words(n: &Node, out: &mut Vec<String>) -> bool {
+    match n {
+        Node::And(v) => v.iter().all(|c| plain_words(c, out)),
+        Node::Leaf { term: Term::Text(t), files_only: false, folders_only: false } if !t.case && !t.path => match &t.mode {
+            TextMode::Contains(w) | TextMode::Parts { whole: w, .. } => {
+                out.push(w.clone());
+                true
+            }
+            _ => false,
+        },
+        _ => false,
+    }
+}
+
+/// How far a folded name is from the typed words: each word must appear in the name, or be one
+/// typo (two for words of 6 letters or more) away from one of the name's words or its start.
+/// `None` when some word is too far. Lower is closer.
+pub fn fuzzy_distance(words: &[String], name: &str) -> Option<u8> {
+    let parts: Vec<&[u8]> = name.split(|c: char| !c.is_alphanumeric()).filter(|p| !p.is_empty()).map(str::as_bytes).collect();
+    let mut total = 0u8;
+    for w in words {
+        if name.contains(w.as_str()) {
+            continue;
+        }
+        let w = w.as_bytes();
+        let limit = if w.len() >= 6 { 2 } else { 1 };
+        let best = parts
+            .iter()
+            .filter_map(|p| {
+                let whole = if p.len().abs_diff(w.len()) <= limit { edits(w, p, limit) } else { None };
+                let start = if p.len() > w.len() { edits(w, &p[..w.len()], limit) } else { None };
+                whole.into_iter().chain(start).min()
+            })
+            .min()?;
+        total = total.saturating_add(best as u8);
+    }
+    Some(total)
+}
+
+/// Edit distance (insert, delete, replace, swap two neighbours), or `None` once it passes `limit`.
+fn edits(a: &[u8], b: &[u8], limit: usize) -> Option<usize> {
+    let (n, m) = (a.len(), b.len());
+    if n.abs_diff(m) > limit {
+        return None;
+    }
+    let mut prev2 = vec![0usize; m + 1];
+    let mut prev: Vec<usize> = (0..=m).collect();
+    let mut cur = vec![0usize; m + 1];
+    for i in 1..=n {
+        cur[0] = i;
+        let mut row_min = cur[0];
+        for j in 1..=m {
+            let cost = usize::from(a[i - 1] != b[j - 1]);
+            let mut v = (prev[j] + 1).min(cur[j - 1] + 1).min(prev[j - 1] + cost);
+            if i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1] {
+                v = v.min(prev2[j - 2] + 1);
+            }
+            cur[j] = v;
+            row_min = row_min.min(v);
+        }
+        if row_min > limit {
+            return None;
+        }
+        std::mem::swap(&mut prev2, &mut prev);
+        std::mem::swap(&mut prev, &mut cur);
+    }
+    (prev[m] <= limit).then_some(prev[m])
+}
+
 /// All words of an AND must fit, so the worst counts; any word of an OR may fit, so the best counts.
 fn rank(n: &Node, idx: &Index, e: &Entry) -> Option<u8> {
     match n {

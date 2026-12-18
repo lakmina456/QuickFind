@@ -12,6 +12,7 @@ On macOS the folder is `~/Library/Application Support/QuickFind`, and on Linux `
 | `index.bad` | A damaged index set aside on load, kept for diagnosis | Same as `index.bin` | Delete |
 | `settings.txt` | Options, window layout, columns, hotkey, excluded folders | Low (folder paths) | Delete to reset |
 | `history.txt` | Recent searches (up to the history limit) | Medium: search terms | Options, or delete |
+| `opened.json` | Up to 500 files opened from QuickFind, with how often and when, to rank them first | Medium: file paths | Kept, kept for the session or not at all, with search history; Clear history empties it |
 | `bookmarks.txt` | Saved searches | Medium | Delete |
 | `logs\quickfind.log` (+ `.1` to `.3`) | Start-up, indexing timings, warnings and errors; 1 MB each, 4 files at most | Low: may contain paths | Delete the folder |
 | `logs\crash-*.txt` | Panic message, thread and stack trace; 10 kept | Low: may contain paths | Delete |

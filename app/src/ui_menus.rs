@@ -204,6 +204,7 @@ impl App {
                 if ui.button("Clear history").clicked() {
                     self.history.clear();
                     crate::history::save(&self.history);
+                    crate::frecency::clear();
                     ui.close_menu();
                 }
                 if let Some(h) = picked {

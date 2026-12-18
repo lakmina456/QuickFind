@@ -118,3 +118,25 @@ fn size_values() {
     assert!(matches!(parse_size("1mb..2mb"), Some(Term::Size(lo, hi)) if lo == MB - 1023 && hi == 2 * MB));
     assert!(matches!(parse_size("unknown"), Some(Term::SizeUnknown)));
 }
+
+#[test]
+fn close_spellings() {
+    let w = |t: &str| t.split(' ').map(String::from).collect::<Vec<_>>();
+    assert_eq!(fuzzy_distance(&w("report"), "annual-report-final.docx"), Some(0));
+    assert_eq!(fuzzy_distance(&w("anual report"), "annual-report-final.docx"), Some(1));
+    assert_eq!(fuzzy_distance(&w("repotr"), "annual-report-final.docx"), Some(1));
+    assert_eq!(fuzzy_distance(&w("anu"), "annual-report-final.docx"), Some(1));
+    assert_eq!(fuzzy_distance(&w("invoce"), "invoice_2024.pdf"), Some(1));
+    assert_eq!(fuzzy_distance(&w("budget"), "invoice_2024.pdf"), None);
+    assert_eq!(fuzzy_distance(&w("cat"), "dog.txt"), None);
+}
+
+#[test]
+fn fuzzy_only_for_plain_words() {
+    let o = Options::default();
+    assert_eq!(compile("anual report", &o).unwrap().fuzzy_words(), Some(vec!["anual".to_string(), "report".to_string()]));
+    assert!(compile("*.pdf", &o).unwrap().fuzzy_words().is_none());
+    assert!(compile("report ext:pdf", &o).unwrap().fuzzy_words().is_none());
+    assert!(compile("a | b", &o).unwrap().fuzzy_words().is_none());
+    assert!(compile("ab", &o).unwrap().fuzzy_words().is_none());
+}

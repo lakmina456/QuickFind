@@ -297,6 +297,7 @@ impl App {
             });
             if self.settings.history != before {
                 changed = true;
+                crate::frecency::set_mode(self.settings.history);
                 match self.settings.history {
                     Mode::Keep => crate::history::save(&self.history),
                     Mode::Session => crate::history::forget_file(),
@@ -307,6 +308,11 @@ impl App {
                 }
             }
             changed |= ui.checkbox(&mut self.settings.suggest, "Suggest earlier searches while typing (Tab accepts)").changed();
+            ui.label(
+                RichText::new("Files you open from QuickFind are kept the same way, so the ones you open often come first.")
+                    .size(12.0)
+                    .color(pal.dim),
+            );
         });
         if forced {
             ui.label(RichText::new(crate::policy::note("DisableHistory")).size(12.0).color(pal.dim));

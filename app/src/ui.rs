@@ -3,7 +3,7 @@
 use crate::bookmarks::{self, Bookmark};
 use crate::filters::FILTERS;
 use crate::index::Index;
-use crate::platform::{open, open_path};
+use crate::platform::open_path;
 use crate::preview::{self, Body, Preview};
 use crate::query::Options;
 use crate::scan::Progress;
@@ -86,6 +86,8 @@ pub struct App {
     size_f: usize,
     date_f: usize,
     history: Vec<String>,
+    /// The results shown are close spellings (nothing matched exactly).
+    fuzzy: bool,
     task_tx: Sender<String>,
     task_rx: Receiver<String>,
     tabs: Vec<Tab>,
@@ -196,6 +198,7 @@ impl App {
         }
         // Quiet check for a new release (never while taking screenshots).
         let history = crate::history::load(settings.history);
+        crate::frecency::init(settings.history);
         let updater = crate::update::Updater::start(cc.egui_ctx.clone(), settings.update_check && screenshot.is_none());
         App {
             index,
@@ -242,6 +245,7 @@ impl App {
             size_f: 0,
             date_f: 0,
             history,
+            fuzzy: false,
             task_tx,
             task_rx,
             tabs: vec![Tab::default()],
@@ -528,6 +532,7 @@ impl App {
                 self.ids_epoch = rep.epoch;
                 self.error = rep.error;
                 self.millis = rep.millis;
+                self.fuzzy = rep.fuzzy;
             }
         }
     }
@@ -868,6 +873,12 @@ impl App {
             }
         }
     }
+}
+
+/// Open a file and remember it, so files opened often rank higher.
+pub(crate) fn open(path: &str) {
+    crate::frecency::record(path);
+    crate::platform::open(path);
 }
 
 impl eframe::App for App {
