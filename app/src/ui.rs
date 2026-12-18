@@ -117,6 +117,8 @@ pub struct Extras {
     hotkey_error: Option<String>,
     /// Last hotkey status shown, so each clash is announced once.
     hotkey_seen: u64,
+    /// Results table layout generation; bumping it fits the columns to the results again.
+    pub table_gen: u64,
 }
 
 /// One search tab: everything that makes up a search.
@@ -620,6 +622,7 @@ impl App {
             RowAction::Rename(id) => self.start_rename(id),
             RowAction::Delete(id) => self.start_delete(id),
             RowAction::Properties(id) => crate::actions::properties(&self.entry_text(id, 0)),
+            RowAction::FitColumns => self.ext.table_gen += 1,
             RowAction::Sort(k) => {
                 if self.sort == k {
                     self.ascending = !self.ascending;

@@ -26,7 +26,12 @@ impl Default for Columns {
 }
 
 pub enum RowAction {
-    Click { row: usize, id: u32, ctrl: bool, shift: bool },
+    Click {
+        row: usize,
+        id: u32,
+        ctrl: bool,
+        shift: bool,
+    },
     Open(u32),
     OpenWith(u32),
     OpenPath(u32),
@@ -42,6 +47,8 @@ pub enum RowAction {
     MoveTo(u32),
     Properties(u32),
     Sort(SortKey),
+    /// Double-click on the Name or Location header: fit the columns to the results again.
+    FitColumns,
 }
 
 pub struct TableView<'a> {
@@ -57,6 +64,8 @@ pub struct TableView<'a> {
     /// Lower-case text pieces of the search, highlighted inside names.
     pub terms: &'a [String],
     pub icons: &'a std::cell::RefCell<crate::icons::IconCache>,
+    /// Bumped to forget dragged column widths and fit Name to the results again.
+    pub layout_gen: u64,
 }
 
 struct Col {
@@ -78,7 +87,13 @@ impl<'a> TableView<'a> {
             + if c.created { 152.0 } else { 0.0 }
             + if c.attributes { 64.0 } else { 0.0 };
         let flex = (ui.available_width() - fixed - 152.0).max(420.0);
-        let (name_w, loc_w) = if c.path { (flex * 0.4, flex * 0.6) } else { (flex, 0.0) };
+        // Name gets what its longest visible names need, between a quarter and 55% of the free width.
+        let (name_w, loc_w) = if c.path {
+            let w = self.fit_name_width(ui).clamp(flex * 0.25, flex * 0.55);
+            (w, flex - w)
+        } else {
+            (flex, 0.0)
+        };
         let mut cols = vec![Col { key: SortKey::Name, title: "Name", width: name_w, min: 120.0, right: false }];
         if c.path {
             cols.push(Col { key: SortKey::Path, title: "Location", width: loc_w, min: 100.0, right: false });
@@ -107,7 +122,8 @@ impl<'a> TableView<'a> {
             .sense(Sense::click())
             .cell_layout(Layout::left_to_right(Align::Center))
             .min_scrolled_height(0.0)
-            .auto_shrink([false, false]);
+            .auto_shrink([false, false])
+            .id_salt(("results", self.layout_gen));
         for (i, col) in cols.iter().enumerate() {
             let spec = if i + 1 == n_cols { Column::remainder().at_least(col.min) } else { Column::initial(col.width).at_least(col.min) };
             table = table.column(spec.clip(true));
@@ -143,7 +159,9 @@ impl<'a> TableView<'a> {
                                 ui.painter().add(Shape::convex_polygon(pts, pal.accent, Stroke::NONE));
                             }
                         });
-                        if resp.clicked() {
+                        if resp.double_clicked() && matches!(col.key, SortKey::Name | SortKey::Path) {
+                            actions.push(RowAction::FitColumns);
+                        } else if resp.clicked() {
                             actions.push(RowAction::Sort(col.key));
                         }
                     });
@@ -213,11 +231,16 @@ impl<'a> TableView<'a> {
             }
             SortKey::Path => {
                 ui.add_space(12.0);
-                ui.add(
-                    egui::Label::new(RichText::new(self.index.dir_path(e)).font(theme::mono(12.0)).color(pal.dim))
-                        .truncate()
-                        .selectable(false),
-                );
+                // Long folders lose their middle, so the drive and the nearest folders stay readable.
+                let full = self.index.dir_path(e);
+                let font = theme::mono(12.0);
+                let avail = (ui.available_width() - 8.0).max(24.0);
+                let short = ui.fonts(|f| middle_ellipsis(full, avail, |t| f.layout_no_wrap(t.to_string(), font.clone(), pal.dim).size().x));
+                let cut = short != full;
+                let resp = ui.add(egui::Label::new(RichText::new(short).font(font).color(pal.dim)).truncate().selectable(false));
+                if cut {
+                    resp.on_hover_text(full);
+                }
             }
             key => {
                 let (text, font) = match key {
@@ -235,6 +258,60 @@ impl<'a> TableView<'a> {
             }
         }
     }
+}
+
+impl TableView<'_> {
+    /// Width the Name column needs for the first rows of the results: padding, icon and the widest name.
+    fn fit_name_width(&self, ui: &egui::Ui) -> f32 {
+        let font = theme::regular(13.0);
+        let widest = ui.fonts(|f| {
+            self.ids
+                .iter()
+                .take(200)
+                .filter_map(|&id| self.index.entries.get(id as usize))
+                .map(|e| f.layout_no_wrap(self.index.name(e).to_string(), font.clone(), Color32::WHITE).size().x)
+                .fold(0.0_f32, f32::max)
+        });
+        14.0 + 20.0 + 10.0 + widest + 18.0
+    }
+}
+
+/// Shorten a Windows folder path to fit `max_w` by dropping folders from the middle:
+/// `C:\Users\ana\Projects\Client\2024\Reports` becomes `C:\Users\…\2024\Reports`.
+/// The first part (drive or share) and the last folder always stay; if even that is too wide,
+/// the label's own end truncation takes over.
+pub fn middle_ellipsis(path: &str, max_w: f32, width: impl Fn(&str) -> f32) -> String {
+    if width(path) <= max_w {
+        return path.to_string();
+    }
+    let unc = path.starts_with("\\\\");
+    let body = if unc { &path[2..] } else { path };
+    let parts: Vec<&str> = body.split('\\').filter(|p| !p.is_empty()).collect();
+    if parts.len() < 3 {
+        return path.to_string();
+    }
+    let head_n = if unc { 2.min(parts.len() - 1) } else { 1 };
+    let join = |head: usize, tail: usize| {
+        let mut out = String::from(if unc { "\\\\" } else { "" });
+        out.push_str(&parts[..head].join("\\"));
+        out.push_str("\\…\\");
+        out.push_str(&parts[parts.len() - tail..].join("\\"));
+        out
+    };
+    // Keep as many trailing folders as fit, then add leading ones back while there is room.
+    let max_tail = parts.len() - head_n;
+    let mut tail = 1;
+    while tail < max_tail && width(&join(head_n, tail + 1)) <= max_w {
+        tail += 1;
+    }
+    if tail == max_tail {
+        return path.to_string();
+    }
+    let mut head = head_n;
+    while head + tail < parts.len() - 1 && width(&join(head + 1, tail)) <= max_w {
+        head += 1;
+    }
+    join(head, tail)
 }
 
 fn context_menu(ui: &mut egui::Ui, id: u32, actions: &mut Vec<RowAction>) {
@@ -340,5 +417,35 @@ pub fn draw_icon(ui: &mut egui::Ui, e: &Entry, ext: &str, pal: &Pal, icons: &std
     if let Some(c) = band {
         let b = Rect::from_min_max(page.left_bottom() + Vec2::new(1.5, -5.5), page.right_bottom() - Vec2::new(1.5, 1.5));
         p.rect_filled(b, 1.5, c);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::middle_ellipsis;
+
+    fn w(t: &str) -> f32 {
+        t.chars().count() as f32
+    }
+
+    #[test]
+    fn short_paths_stay() {
+        assert_eq!(middle_ellipsis(r"C:\Users\ana", 40.0, w), r"C:\Users\ana");
+    }
+
+    #[test]
+    fn middle_is_dropped() {
+        let p = r"C:\Users\ana\Projects\Client\2024\Reports";
+        let s = middle_ellipsis(p, 26.0, w);
+        assert!(s.starts_with(r"C:\") && s.ends_with(r"\Reports") && s.contains('…'), "{s}");
+        assert!(w(&s) <= 26.0, "{s}");
+    }
+
+    #[test]
+    fn share_keeps_server_and_share() {
+        let p = r"\\fs01\finance\2024\Q3\close\working\final";
+        let s = middle_ellipsis(p, 30.0, w);
+        assert!(s.starts_with(r"\\fs01\finance\…"), "{s}");
+        assert!(s.ends_with(r"\final"), "{s}");
     }
 }

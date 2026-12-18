@@ -88,6 +88,10 @@ impl App {
                     self.palette_query.clear();
                     ui.close_menu();
                 }
+                if ui.button("Fit columns to results").on_hover_text("Also: double-click the Name or Location header").clicked() {
+                    self.ext.table_gen += 1;
+                    ui.close_menu();
+                }
                 ui.separator();
                 ui.menu_button("Quick views", |ui| {
                     for (i, label) in

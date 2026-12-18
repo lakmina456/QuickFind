@@ -46,4 +46,5 @@ Keys
   Enter opens, Down moves into the list.
   Ctrl+C full path   Ctrl+Shift+C name   Ctrl+Alt+C folder
   Ctrl+Enter show in folder   Ctrl+Shift+Enter run as admin
-  Ctrl+T new tab   Ctrl+W close tab   Ctrl+D bookmark   Ctrl+K palette";
+  Ctrl+T new tab   Ctrl+W close tab   Ctrl+D bookmark   Ctrl+K palette
+  Double-click the Name or Location header to fit the columns.";

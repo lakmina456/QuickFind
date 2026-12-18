@@ -141,6 +141,7 @@ impl App {
                                 row_h: if self.settings.compact { 34.0 } else { 48.0 },
                                 terms: &terms,
                                 icons: &self.icons,
+                                layout_gen: self.ext.table_gen,
                             };
                             view.show(ui, &mut actions);
                         }
