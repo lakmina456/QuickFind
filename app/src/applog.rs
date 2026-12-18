@@ -89,7 +89,8 @@ pub fn init() {
         let place = info.location().map(|l| format!("{}:{}", l.file(), l.line())).unwrap_or_default();
         let thread = std::thread::current().name().unwrap_or("unnamed").to_string();
         let report = crash_report(&msg, &place, &thread, &std::backtrace::Backtrace::force_capture().to_string());
-        let _ = save_crash(&report);
+        // Only the window's own thread ending is a crash; other threads run under `guard`.
+        let _ = save_crash(&report, thread == "main");
         error(format!("panic in thread '{thread}' at {place}: {msg}"));
         default_hook(info);
     }));
@@ -112,12 +113,14 @@ pub fn crash_report(msg: &str, place: &str, thread: &str, backtrace: &str) -> St
     )
 }
 
-fn save_crash(report: &str) -> std::io::Result<PathBuf> {
+fn save_crash(report: &str, flag: bool) -> std::io::Result<PathBuf> {
     std::fs::create_dir_all(dir())?;
     let name = format!("crash-{}.txt", chrono::Local::now().format("%Y%m%d-%H%M%S"));
     let path = dir().join(name);
     std::fs::write(&path, report)?;
-    std::fs::write(flag_file(), path.to_string_lossy().as_bytes())?;
+    if flag {
+        std::fs::write(flag_file(), path.to_string_lossy().as_bytes())?;
+    }
     prune_crashes();
     Ok(path)
 }
@@ -131,6 +134,18 @@ fn prune_crashes() {
     crashes.sort();
     while crashes.len() > KEEP_CRASHES {
         let _ = std::fs::remove_file(crashes.remove(0));
+    }
+}
+
+/// Run a background thread's work; a panic is logged (with its crash report)
+/// instead of taking the whole program down.
+pub fn guard<T>(what: &str, f: impl FnOnce() -> T) -> Option<T> {
+    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)) {
+        Ok(v) => Some(v),
+        Err(_) => {
+            error(format!("{what} stopped after an internal error"));
+            None
+        }
     }
 }
 

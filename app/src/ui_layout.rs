@@ -20,7 +20,7 @@ impl App {
         }
         let indexed = self.indexed_count();
         let running = self.progress.running.load(Ordering::Relaxed);
-        let loaded = self.index.read().unwrap().ready;
+        let loaded = self.index.read().ready;
         let q = self.query.trim();
         if running && indexed == 0 {
             return Some((
@@ -125,7 +125,7 @@ impl App {
                                 }
                             });
                         } else {
-                            let idx = self.index.read().unwrap();
+                            let idx = self.index.read();
                             let ids: &[u32] = if self.ids_epoch == idx.epoch { &self.ids } else { &[] };
                             let inner = ui.max_rect();
                             ui.set_clip_rect(ui.clip_rect().intersect(inner));

@@ -101,7 +101,7 @@ impl App {
                 Body::Pdf(state) => {
                     egui::Frame::new().fill(pal.raised).corner_radius(12).inner_margin(Margin::same(10)).show(ui, |ui| {
                         ui.set_width(ui.available_width());
-                        match &*state.lock().unwrap() {
+                        match &*state.lock() {
                             PdfState::Loading => {
                                 ui.vertical_centered(|ui| {
                                     ui.add_space(40.0);

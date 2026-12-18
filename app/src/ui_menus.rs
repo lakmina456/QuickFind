@@ -230,7 +230,7 @@ impl App {
         let Some(path) = rfd::FileDialog::new().set_file_name("results.efu").add_filter("File List", &["efu", "csv"]).save_file() else {
             return;
         };
-        let idx = self.index.read().unwrap();
+        let idx = self.index.read();
         let mut out = String::from("Filename,Size,Date Modified,Date Created,Attributes\r\n");
         for &i in &self.ids {
             let Some(e) = idx.entries.get(i as usize) else { continue };

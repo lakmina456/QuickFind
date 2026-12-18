@@ -3,9 +3,10 @@
 use crate::index::{self, Index};
 use crate::scan::{self, Progress};
 use eframe::egui::{self, FontData, FontFamily};
+use parking_lot::RwLock;
 use std::path::PathBuf;
 use std::sync::atomic::Ordering;
-use std::sync::{Arc, RwLock};
+use std::sync::Arc;
 use std::time::Duration;
 
 /// Instrument Sans (4 weights), JetBrains Mono and the Segoe MDL2 icon font, plus colours.
@@ -62,20 +63,24 @@ pub fn setup_style(ctx: &egui::Context, dark: bool, accent: &str) {
 }
 
 /// Where the index came from, shown at the right of the status bar.
-pub static MODE: std::sync::Mutex<&'static str> = std::sync::Mutex::new("");
+pub static MODE: parking_lot::Mutex<&'static str> = parking_lot::const_mutex("");
 
 /// Load the saved index (instant results), then refresh it from disk and watch for changes.
 pub fn start_indexing(index: Arc<RwLock<Index>>, progress: Arc<Progress>, ctx: egui::Context, screenshot: bool) {
-    std::thread::spawn(move || {
+    std::thread::spawn(move || crate::applog::guard("indexing", move || index_thread(index, progress, ctx, screenshot)));
+}
+
+fn index_thread(index: Arc<RwLock<Index>>, progress: Arc<Progress>, ctx: egui::Context, screenshot: bool) {
+    {
         let roots = scan::active_roots();
         let t = std::time::Instant::now();
         if let Some(mut l) = index::load() {
             crate::applog::info(format!("loaded saved index: {} entries in {} ms", l.entries.len(), t.elapsed().as_millis()));
-            let mut live = index.write().unwrap();
+            let mut live = index.write();
             l.epoch = live.epoch + 1;
             *live = l;
             drop(live);
-            *MODE.lock().unwrap() = "Cache";
+            *MODE.lock() = "Cache";
             ctx.request_repaint();
             if screenshot {
                 return;
@@ -88,38 +93,34 @@ pub fn start_indexing(index: Arc<RwLock<Index>>, progress: Arc<Progress>, ctx: e
                 return;
             }
         }
-        *MODE.lock().unwrap() = "Walk";
-        crate::applog::info(format!(
-            "index ready: {} entries, {} s after start",
-            index.read().unwrap().entries.len(),
-            t.elapsed().as_secs()
-        ));
-        save_logged(&index.read().unwrap());
+        *MODE.lock() = "Walk";
+        crate::applog::info(format!("index ready: {} entries, {} s after start", index.read().entries.len(), t.elapsed().as_secs()));
+        save_logged(&index.read());
         crate::watch::start(index.clone(), roots, ctx.clone());
         // Save live changes now and then.
-        let mut saved = index.read().unwrap().generation;
+        let mut saved = index.read().generation;
         loop {
             std::thread::sleep(Duration::from_secs(600));
-            let idx = index.read().unwrap();
+            let idx = index.read();
             if idx.generation != saved && !progress.running.load(Ordering::Relaxed) {
                 save_logged(&idx);
                 saved = idx.generation;
             }
         }
-    });
+    }
 }
 
 /// Scan into a fresh index, then swap it in whole.
 fn refresh(index: &Arc<RwLock<Index>>, progress: &Arc<Progress>, roots: &[String], ctx: &egui::Context) {
     let fresh = Arc::new(RwLock::new(Index::default()));
     scan::scan_into(&fresh, roots, progress);
-    let mut new_index = std::mem::take(&mut *fresh.write().unwrap());
-    let mut live = index.write().unwrap();
+    let mut new_index = std::mem::take(&mut *fresh.write());
+    let mut live = index.write();
     new_index.epoch = live.epoch + 1;
     new_index.generation = live.generation + 1;
     *live = new_index;
     drop(live);
-    *MODE.lock().unwrap() = "Walk";
+    *MODE.lock() = "Walk";
     ctx.request_repaint();
 }
 
@@ -128,9 +129,11 @@ pub fn rebuild(index: Arc<RwLock<Index>>, progress: Arc<Progress>, ctx: egui::Co
         return;
     }
     std::thread::spawn(move || {
-        let roots = scan::active_roots();
-        refresh(&index, &progress, &roots, &ctx);
-        save_logged(&index.read().unwrap());
+        crate::applog::guard("rebuild", || {
+            let roots = scan::active_roots();
+            refresh(&index, &progress, &roots, &ctx);
+            save_logged(&index.read());
+        });
     });
 }
 

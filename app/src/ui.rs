@@ -13,11 +13,12 @@ use crate::startup::{setup_style, start_indexing};
 use crate::table::{Columns, RowAction};
 use crate::theme;
 use eframe::egui::{self, Key};
+use parking_lot::RwLock;
 use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::atomic::Ordering;
 use std::sync::mpsc::{channel, Receiver, Sender};
-use std::sync::{Arc, RwLock};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 pub const APP_NAME: &str = "QuickFind";
@@ -438,7 +439,7 @@ impl App {
 
     fn pump_search(&mut self) {
         let (generation, epoch, ready) = {
-            let idx = self.index.read().unwrap();
+            let idx = self.index.read();
             (idx.generation, idx.epoch, idx.ready)
         };
         let req = Request {
@@ -499,19 +500,19 @@ impl App {
         match &self.preview {
             Some(Preview { body: Body::Image(uri), .. }) => ctx.forget_image(uri),
             Some(Preview { body: Body::Pdf(state), .. }) => {
-                if let preview::PdfState::Ready { uri, .. } = &*state.lock().unwrap() {
+                if let preview::PdfState::Ready { uri, .. } = &*state.lock() {
                     ctx.forget_image(uri);
                 }
             }
             _ => {}
         }
         self.copied_path = false;
-        self.preview = want.and_then(|id| preview::build(&self.index.read().unwrap(), id, ctx));
+        self.preview = want.and_then(|id| preview::build(&self.index.read(), id, ctx));
         self.preview_for = want;
     }
 
     fn entry_text(&self, id: u32, what: u8) -> String {
-        let idx = self.index.read().unwrap();
+        let idx = self.index.read();
         match idx.entries.get(id as usize) {
             Some(e) => match what {
                 0 => idx.full_path(e),
@@ -523,7 +524,7 @@ impl App {
     }
 
     fn selected_paths(&self) -> Vec<String> {
-        let idx = self.index.read().unwrap();
+        let idx = self.index.read();
         self.ids
             .iter()
             .filter(|i| self.selected.contains(i))
@@ -818,7 +819,7 @@ impl eframe::App for App {
             theme::apply(ctx, self.settings.dark, &self.settings.accent);
             self.theme_dirty = false;
         }
-        if self.auto_select && self.selected.is_empty() && !self.ids.is_empty() && self.ids_epoch == self.index.read().unwrap().epoch {
+        if self.auto_select && self.selected.is_empty() && !self.ids.is_empty() && self.ids_epoch == self.index.read().epoch {
             self.selected.insert(self.ids[0]);
             self.auto_select = false;
         }
@@ -883,7 +884,7 @@ impl App {
         ctx.request_repaint();
         // About 120 frames, but wait (up to ~15 s) for the loaded index's first results.
         let settled = {
-            let idx = self.index.read().unwrap();
+            let idx = self.index.read();
             idx.entries.is_empty() || (idx.ready && self.ids_epoch == idx.epoch && self.shown_serial == self.serial)
         };
         if self.frame >= 120 && (settled || self.frame >= 900) && !self.shot_sent {

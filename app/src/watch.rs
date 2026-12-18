@@ -3,16 +3,21 @@
 use crate::index::{fold, Entry, Index, ATTR_DIRECTORY, NO_SIZE};
 use crate::scan::{meta_times, read_one, Counter, Local, Progress};
 use notify::{RecursiveMode, Watcher};
+use parking_lot::RwLock;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::atomic::AtomicU32;
 use std::sync::mpsc::{channel, RecvTimeoutError};
-use std::sync::{Arc, RwLock};
+use std::sync::Arc;
 use std::time::Duration;
 
 /// Start watching `roots`. Runs for the life of the program.
 pub fn start(index: Arc<RwLock<Index>>, roots: Vec<String>, ctx: eframe::egui::Context) {
-    std::thread::spawn(move || {
+    std::thread::spawn(move || crate::applog::guard("watcher", move || watch_thread(index, roots, ctx)));
+}
+
+fn watch_thread(index: Arc<RwLock<Index>>, roots: Vec<String>, ctx: eframe::egui::Context) {
+    {
         let (tx, rx) = channel::<PathBuf>();
         let mut watcher = match notify::recommended_watcher(move |res: notify::Result<notify::Event>| {
             if let Ok(ev) = res {
@@ -54,7 +59,7 @@ pub fn start(index: Arc<RwLock<Index>>, roots: Vec<String>, ctx: eframe::egui::C
             if batch.is_empty() {
                 continue;
             }
-            let mut idx = index.write().unwrap();
+            let mut idx = index.write();
             if !idx.ready {
                 continue;
             }
@@ -68,7 +73,7 @@ pub fn start(index: Arc<RwLock<Index>>, roots: Vec<String>, ctx: eframe::egui::C
             drop(idx);
             ctx.request_repaint();
         }
-    });
+    }
 }
 
 fn build_lookup(idx: &Index) -> HashMap<Box<str>, u32> {

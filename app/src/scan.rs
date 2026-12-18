@@ -1,9 +1,10 @@
 //! Walks the drives with several threads and fills an index as it goes.
 
 use crate::index::{Entry, Index, ATTR_DIRECTORY, ATTR_REPARSE, NONE, NO_SIZE};
+use parking_lot::{Mutex, RwLock};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, RwLock};
+use std::sync::Arc;
 use std::time::Duration;
 
 #[derive(Default)]
@@ -34,7 +35,7 @@ pub struct Rules {
     pub junk: bool,
 }
 
-static RULES: RwLock<Rules> = RwLock::new(Rules {
+static RULES: RwLock<Rules> = parking_lot::const_rwlock(Rules {
     exclude: Vec::new(),
     hide_hidden: false,
     hide_system: false,
@@ -44,12 +45,12 @@ static RULES: RwLock<Rules> = RwLock::new(Rules {
 });
 
 pub fn set_rules(r: Rules) {
-    *RULES.write().unwrap() = r;
+    *RULES.write() = r;
 }
 
 /// The drives to index: fixed drives minus the ones switched off.
 pub fn active_roots() -> Vec<String> {
-    let rules = RULES.read().unwrap();
+    let rules = RULES.read();
     fixed_drives().into_iter().filter(|d| !rules.drives_off.iter().any(|x| x.eq_ignore_ascii_case(d))).collect()
 }
 
@@ -61,7 +62,7 @@ fn excluded(list: &[String], dir: &str, name: &str) -> bool {
 /// Fixed drives such as "C:".
 pub fn fixed_drives() -> Vec<String> {
     #[cfg_attr(not(windows), allow(unused_variables))]
-    let extra = RULES.read().unwrap().include_extra;
+    let extra = RULES.read().include_extra;
     #[cfg(windows)]
     {
         use windows_sys::Win32::Storage::FileSystem::{GetDriveTypeW, GetLogicalDrives};
@@ -94,8 +95,8 @@ pub fn scan_into(target: &Arc<RwLock<Index>>, roots: &[String], progress: &Progr
     progress.found.store(0, Ordering::SeqCst);
     let shared = Shared { queue: Mutex::new(Vec::new()), pending: AtomicUsize::new(0), next_dir: AtomicU32::new(0) };
     {
-        let mut idx = target.write().unwrap();
-        let mut q = shared.queue.lock().unwrap();
+        let mut idx = target.write();
+        let mut q = shared.queue.lock();
         for r in roots {
             let id = shared.next_dir.fetch_add(1, Ordering::SeqCst);
             let e = Entry::new(&mut idx.names, r, NONE, id, NO_SIZE, 0, 0, ATTR_DIRECTORY);
@@ -112,7 +113,7 @@ pub fn scan_into(target: &Arc<RwLock<Index>>, roots: &[String], progress: &Progr
         }
     });
     {
-        let mut idx = target.write().unwrap();
+        let mut idx = target.write();
         idx.entries.shrink_to_fit();
         idx.names.shrink_to_fit();
         idx.dirs.shrink_to_fit();
@@ -157,7 +158,7 @@ fn flush(target: &Arc<RwLock<Index>>, local: &mut Local) {
     if local.entries.is_empty() && local.dirs.is_empty() {
         return;
     }
-    let mut idx = target.write().unwrap();
+    let mut idx = target.write();
     local.move_into(&mut idx);
     idx.generation += 1;
 }
@@ -165,7 +166,7 @@ fn flush(target: &Arc<RwLock<Index>>, local: &mut Local) {
 fn worker(target: &Arc<RwLock<Index>>, shared: &Shared, progress: &Progress) {
     let mut local = Local::default();
     loop {
-        let item = shared.queue.lock().unwrap().pop();
+        let item = shared.queue.lock().pop();
         let Some((path, id)) = item else {
             if shared.pending.load(Ordering::SeqCst) == 0 {
                 break;
@@ -179,11 +180,11 @@ fn worker(target: &Arc<RwLock<Index>>, shared: &Shared, progress: &Progress) {
         let subdirs = read_one(&path, id, &mut local, shared, progress);
         if !subdirs.is_empty() {
             shared.pending.fetch_add(subdirs.len(), Ordering::SeqCst);
-            shared.queue.lock().unwrap().extend(subdirs);
+            shared.queue.lock().extend(subdirs);
         }
         shared.pending.fetch_sub(1, Ordering::SeqCst);
         if local.entries.len() >= FLUSH_AT {
-            if let Ok(mut c) = progress.current.try_lock() {
+            if let Some(mut c) = progress.current.try_lock() {
                 *c = path;
             }
             flush(target, &mut local);
@@ -197,7 +198,7 @@ pub(crate) fn read_one(path: &str, id: u32, local: &mut Local, shared: &impl Dir
     let mut subdirs = Vec::new();
     let os_path: PathBuf = if path.ends_with(':') { PathBuf::from(format!("{path}\\")) } else { PathBuf::from(path) };
     let Ok(rd) = std::fs::read_dir(&os_path) else { return subdirs };
-    let rules = RULES.read().unwrap();
+    let rules = RULES.read();
     for de in rd.flatten() {
         let name = de.file_name().to_string_lossy().into_owned();
         let Ok(md) = de.metadata() else { continue };

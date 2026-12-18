@@ -18,7 +18,7 @@ impl App {
                     ui.add_space(0.0);
                     ui.label(RichText::new("Locations").font(theme::semibold(12.5)).color(pal.dim));
                     ui.add_space(4.0);
-                    let counts = *crate::search::DRIVE_COUNTS.lock().unwrap();
+                    let counts = *crate::search::DRIVE_COUNTS.lock();
                     let total = crate::search::INDEXED.load(Ordering::Relaxed);
                     let all_text = if total > 0 { thousands(total) } else { String::new() };
                     if nav_row(ui, &pal, "\u{25A5}", "All locations", &all_text, self.location.is_none()).clicked() {

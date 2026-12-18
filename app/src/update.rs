@@ -11,11 +11,12 @@
 //! no TLS library is bundled.
 
 use eframe::egui;
+use parking_lot::Mutex;
 use sha2::{Digest, Sha256};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::time::Duration;
 
 /// GitHub `owner/name` the releases come from.
@@ -117,11 +118,12 @@ impl Updater {
     }
 
     pub fn status(&self) -> Status {
-        self.status.lock().map(|s| s.clone()).unwrap_or_default()
+        self.status.lock().clone()
     }
 
     fn set(&self, s: Status) {
-        if let Ok(mut g) = self.status.lock() {
+        {
+            let mut g = self.status.lock();
             *g = s;
         }
         self.ctx.request_repaint();
@@ -135,7 +137,7 @@ impl Updater {
 
     fn check_now(&self) {
         {
-            let Ok(mut g) = self.status.lock() else { return };
+            let mut g = self.status.lock();
             // Never disturb a download in progress or one waiting to be installed.
             if g.busy() || matches!(*g, Status::Ready { .. }) {
                 return;
@@ -162,7 +164,8 @@ impl Updater {
         let u = self.clone();
         std::thread::spawn(move || {
             let s = match fetch_asset(&asset, |got| {
-                if let Ok(mut g) = u.status.lock() {
+                {
+                    let mut g = u.status.lock();
                     if let Status::Downloading { got: n, .. } = &mut *g {
                         *n = got;
                     }

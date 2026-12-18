@@ -38,11 +38,11 @@ fn main() -> eframe::Result<()> {
     if args.iter().any(|a| a == "--build-index") {
         // Scan every fixed drive, save the index, report and exit (no window).
         let start = std::time::Instant::now();
-        let index = std::sync::Arc::new(std::sync::RwLock::new(index::Index::default()));
+        let index = std::sync::Arc::new(parking_lot::RwLock::new(index::Index::default()));
         let progress = scan::Progress::default();
         scan::scan_into(&index, &scan::fixed_drives(), &progress);
         let scanned = start.elapsed();
-        let idx = index.read().unwrap();
+        let idx = index.read();
         let saved = index::save(&idx).is_ok();
         let (n, dirs) = (idx.entries.len(), idx.dirs.len());
         drop(idx);
@@ -51,7 +51,7 @@ fn main() -> eframe::Result<()> {
         let reloaded = index::load().unwrap_or_default();
         let loaded = reloaded.entries.len();
         let load_secs = t.elapsed().as_secs_f32();
-        *index.write().unwrap() = reloaded;
+        *index.write() = reloaded;
         let mut report = format!(
             "entries {n} folders {dirs} scan {:.1}s saved {saved} reload {loaded} entries in {load_secs:.1}s\n",
             scanned.as_secs_f32()

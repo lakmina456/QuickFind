@@ -2,11 +2,12 @@
 
 use crate::index::{Entry, Index};
 use crate::query::{compile, Options, Query};
+use parking_lot::RwLock;
 use rayon::prelude::*;
 use std::cmp::Ordering;
 use std::collections::HashMap;
 use std::sync::mpsc::{Receiver, Sender};
-use std::sync::{Arc, RwLock};
+use std::sync::Arc;
 use std::time::Instant;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -42,7 +43,7 @@ pub struct Reply {
 }
 
 /// Items per drive letter (a..z) and in total, refreshed whenever the index changes.
-pub static DRIVE_COUNTS: std::sync::Mutex<[u64; 26]> = std::sync::Mutex::new([0; 26]);
+pub static DRIVE_COUNTS: parking_lot::Mutex<[u64; 26]> = parking_lot::const_mutex([0; 26]);
 pub static INDEXED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 fn under_root(root: Option<&str>, idx: &Index, e: &Entry) -> bool {
@@ -74,7 +75,7 @@ pub fn spawn(index: Arc<RwLock<Index>>, rx: Receiver<Request>, tx: Sender<Reply>
             }
             RUNNING.store(req.serial, std::sync::atomic::Ordering::Relaxed);
             let start = Instant::now();
-            let idx = index.read().unwrap();
+            let idx = index.read();
             let key = (idx.epoch, idx.generation);
             if key != order_key {
                 name_order = (0..idx.entries.len() as u32).collect();
@@ -91,10 +92,11 @@ pub fn spawn(index: Arc<RwLock<Index>>, rx: Receiver<Request>, tx: Sender<Reply>
                         counts[(b[0] - b'a') as usize] += 1;
                     }
                 }
-                *DRIVE_COUNTS.lock().unwrap() = counts;
+                *DRIVE_COUNTS.lock() = counts;
                 INDEXED.store(total, std::sync::atomic::Ordering::Relaxed);
             }
-            let reply = match compile(&req.text, &req.opts) {
+            // A bug in matching must not kill the search thread: answer with an error instead.
+            let attempt = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| match compile(&req.text, &req.opts) {
                 Err(e) => Reply { serial: req.serial, epoch: idx.epoch, ids: Vec::new(), error: Some(e), millis: 0 },
                 Ok(q) => {
                     let root = req.root.as_deref();
@@ -120,7 +122,17 @@ pub fn spawn(index: Arc<RwLock<Index>>, rx: Receiver<Request>, tx: Sender<Reply>
                     }
                     Reply { serial: req.serial, epoch: idx.epoch, ids, error: None, millis: start.elapsed().as_millis() }
                 }
-            };
+            }));
+            let reply = attempt.unwrap_or_else(|_| {
+                crate::applog::error(format!("search for {:?} failed", req.text));
+                Reply {
+                    serial: req.serial,
+                    epoch: idx.epoch,
+                    ids: Vec::new(),
+                    error: Some("This search hit an internal error; details are in Help > Open logs folder.".into()),
+                    millis: 0,
+                }
+            });
             drop(idx);
             if tx.send(reply).is_err() {
                 break;
@@ -132,7 +144,7 @@ pub fn spawn(index: Arc<RwLock<Index>>, rx: Receiver<Request>, tx: Sender<Reply>
 
 /// Run one query the way the window does (sorted by name), for timing.
 pub fn time_query(index: &Arc<RwLock<Index>>, text: &str) -> (usize, u128) {
-    let idx = index.read().unwrap();
+    let idx = index.read();
     let start = Instant::now();
     let mut order: Vec<u32> = (0..idx.entries.len() as u32).collect();
     order.par_sort_unstable_by(|a, b| by_name(&idx, &idx.entries[*a as usize], &idx.entries[*b as usize]));

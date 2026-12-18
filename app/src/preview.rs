@@ -5,8 +5,9 @@ use crate::filters::{kind_of, Kind};
 use crate::index::Index;
 use crate::platform::{attrib_text, human_size};
 use eframe::egui;
+use parking_lot::Mutex;
 use std::io::Read;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 pub enum Body {
     Image(String),
@@ -111,7 +112,7 @@ fn spawn_pdf(path: String, ctx: egui::Context) -> Arc<Mutex<PdfState>> {
         }
         let result = render_pdf(&path);
         if let Some(slot) = slot.upgrade() {
-            *slot.lock().unwrap() = match result {
+            *slot.lock() = match result {
                 Some((png, pages)) => PdfState::Ready { uri: format!("bytes://pdf-preview/{path}.png"), png: png.into(), pages },
                 None => PdfState::Failed,
             };

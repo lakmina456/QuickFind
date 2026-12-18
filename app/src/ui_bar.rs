@@ -352,7 +352,7 @@ impl App {
     fn status_left(&self) -> String {
         let indexed = self.indexed_count();
         let running = self.progress.running.load(Ordering::Relaxed);
-        let loaded = self.index.read().unwrap().ready;
+        let loaded = self.index.read().ready;
         if let Some((m, at)) = &self.message {
             if at.elapsed() < Duration::from_secs(5) {
                 return m.clone();
@@ -371,7 +371,7 @@ impl App {
         } else if sel > 1 {
             let mut t = format!("{} items selected", thousands(sel as u64));
             if sel <= 20_000 {
-                let idx = self.index.read().unwrap();
+                let idx = self.index.read();
                 let total: u64 =
                     self.selected.iter().filter_map(|i| idx.entries.get(*i as usize)).filter(|e| !e.is_dir()).map(|e| e.size).sum();
                 if total > 0 {
@@ -399,7 +399,7 @@ impl App {
                     ui.add_space(10.0);
                     progress_bar(ui, &pal, self.progress_fraction(found));
                     ui.add_space(10.0);
-                    let cur = self.progress.current.lock().map(|c| c.clone()).unwrap_or_default();
+                    let cur = self.progress.current.lock().clone();
                     let label = if cur.is_empty() {
                         "Indexing\u{2026}".to_string()
                     } else {
@@ -415,7 +415,7 @@ impl App {
                 } else {
                     let indexed = self.indexed_count();
                     let text = if indexed > 0 {
-                        format!("{} indexed  {}", thousands(indexed), crate::startup::MODE.lock().map(|m| *m).unwrap_or(""))
+                        format!("{} indexed  {}", thousands(indexed), crate::startup::MODE.lock())
                     } else {
                         "Waiting for index\u{2026}".to_string()
                     };
