@@ -2,7 +2,7 @@
 
 All notable changes to QuickFind. Versions follow [semantic versioning](https://semver.org).
 
-## Unreleased
+## 0.3.0
 
 ### Added
 - Search from the command line: `QuickFind.exe --query "..."` prints matches, or JSON with `--json`.
