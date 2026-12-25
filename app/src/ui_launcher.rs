@@ -177,8 +177,9 @@ impl App {
             ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
             // Search box, 52 px.
             egui::Frame::new().inner_margin(Margin { left: 18, right: 18, top: 10, bottom: 10 }).show(ui, |ui| {
+                ui.spacing_mut().interact_size.y = 32.0;
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new("\u{E721}").font(theme::icons(16.0)).color(pal.dim));
+                    ui.label(RichText::new(theme::icon("\u{E721}")).font(theme::icons(16.0)).color(pal.dim));
                     ui.add_space(10.0);
                     let id = egui::Id::new("launcher-box");
                     let edit = egui::TextEdit::singleline(&mut self.query)
@@ -198,7 +199,7 @@ impl App {
                 });
             });
             let r = ui.max_rect();
-            ui.painter().hline(r.x_range(), ui.cursor().top(), Stroke::new(1.0_f32, pal.line));
+            ui.painter().hline(r.x_range(), ui.cursor().top(), Stroke::new(1.0_f32, pal.line2));
             ui.add_space(4.0);
             // Up to 8 result rows, 44 px each.
             let terms = self.highlight_terms();
@@ -209,19 +210,14 @@ impl App {
                 let band = rect.shrink2(vec2(6.0, 1.0));
                 let selected = n == self.launch.selected;
                 if selected {
-                    ui.painter().rect_filled(band, 8.0, pal.sel);
-                    ui.painter().rect_filled(
-                        Rect::from_min_size(band.min + vec2(0.0, 10.0), vec2(3.0, band.height() - 20.0)),
-                        2.0,
-                        pal.accent,
-                    );
+                    ui.painter().rect_filled(band, 6.0, pal.sel);
                 } else if resp.hovered() {
-                    ui.painter().rect_filled(band, 8.0, pal.hover);
+                    ui.painter().rect_filled(band, 6.0, pal.hover);
                 }
                 let name = idx.name(e);
                 let folder = idx.dir_path(e);
                 let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect.shrink2(vec2(18.0, 4.0))));
-                child.horizontal(|ui| {
+                child.horizontal_centered(|ui| {
                     crate::table::draw_icon(ui, e, idx.extension(e), &pal, &self.icons);
                     ui.add_space(12.0);
                     ui.vertical(|ui| {
@@ -259,7 +255,7 @@ impl App {
             // Footer, 32 px, at the bottom.
             let full = ui.max_rect();
             let foot = Rect::from_min_max(pos2(full.left(), full.bottom() - 32.0), full.max);
-            ui.painter().hline(foot.x_range(), foot.top(), Stroke::new(1.0_f32, pal.line));
+            ui.painter().hline(foot.x_range(), foot.top(), Stroke::new(1.0_f32, pal.line2));
             ui.painter().text(
                 pos2(foot.left() + 18.0, foot.center().y),
                 Align2::LEFT_CENTER,

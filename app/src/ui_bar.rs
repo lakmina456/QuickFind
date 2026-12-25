@@ -1,21 +1,25 @@
-//! Title bar, tabs, search card, file-type pills and the status bar (the QuickFind layout).
+//! Title bar, search box, tabs, file-type filters and the status bar (the QuickFind layout).
 
 use super::App;
 use crate::platform::thousands;
 use crate::theme::{self, Pal};
 use crate::widgets;
-use eframe::egui::{self, pos2, vec2, Align, Align2, Color32, Layout, Margin, Rect, RichText, Sense, Stroke, StrokeKind};
+use eframe::egui::{self, pos2, vec2, Align, Align2, Color32, Layout, Margin, Rect, RichText, Sense, Stroke, StrokeKind, UiBuilder};
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
-/// Pill label -> index into FILTERS.
+/// Height of the title bar, and so of its caption buttons.
+pub(super) const TITLE_H: f32 = 40.0;
+const SEARCH_H: f32 = 42.0;
+
+/// File-type label -> index into FILTERS.
 pub(super) const PILLS: [(&str, usize); 8] =
     [("All", 0), ("Folders", 5), ("Documents", 3), ("Pictures", 6), ("Audio", 1), ("Video", 7), ("Archives", 2), ("Apps", 4)];
 
-/// Size chips: label, search added.
+/// Size choices: label, search added.
 pub(super) const SIZES: [(&str, &str); 4] =
     [("Any size", ""), ("> 10 MB", "size:>10mb"), ("> 100 MB", "size:>100mb"), ("> 1 GB", "size:>1gb")];
-/// Date chips: label, search added.
+/// Date choices: label, search added.
 pub(super) const DATES: [(&str, &str); 4] =
     [("Any date", ""), ("Today", "dm:today"), ("This week", "dm:thisweek"), ("This month", "dm:thismonth")];
 
@@ -44,7 +48,7 @@ impl App {
         let width = resp.rect.width() + 40.0;
         let area = egui::Area::new(egui::Id::new("search-suggestions"))
             .order(egui::Order::Foreground)
-            .fixed_pos(resp.rect.left_bottom() + vec2(-20.0, 12.0))
+            .fixed_pos(resp.rect.left_bottom() + vec2(-40.0, 10.0))
             .show(&ctx, |ui| {
                 egui::Frame::popup(ui.style()).fill(pal.panel).show(ui, |ui| {
                     ui.set_width(width);
@@ -86,16 +90,16 @@ impl App {
         ui.horizontal_centered(|ui| {
             ui.spacing_mut().item_spacing.x = 0.0;
             ui.add_space(14.0);
-            let (r, _) = ui.allocate_exact_size(vec2(24.0, 24.0), Sense::hover());
-            ui.painter().rect_filled(r, 7.0, pal.accent_fill);
-            ui.painter().text(r.center(), Align2::CENTER_CENTER, "\u{E721}", theme::icons(12.0), pal.on_accent);
-            ui.add_space(9.0);
-            ui.label(RichText::new("QuickFind").font(theme::semibold(15.0)).color(pal.text));
-            ui.add_space(14.0);
+            let (r, _) = ui.allocate_exact_size(vec2(20.0, 20.0), Sense::hover());
+            ui.painter().rect_filled(r, 5.0, pal.accent_fill);
+            ui.painter().text(r.center(), Align2::CENTER_CENTER, theme::icon("\u{E721}"), theme::icons(11.0), pal.on_accent);
+            ui.add_space(8.0);
+            ui.label(RichText::new("QuickFind").font(theme::semibold(13.0)).color(pal.text));
+            ui.add_space(10.0);
             self.menus(ui, ctx);
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 0.0;
-                let size = vec2(46.0, 44.0);
+                let size = vec2(46.0, TITLE_H);
                 let hov = pal.hover;
                 if caption(ui, &pal, "\u{E8BB}", size, pal.danger, true, "Close").clicked() {
                     ctx.send_viewport_cmd(egui::ViewportCommand::Close);
@@ -122,254 +126,152 @@ impl App {
         });
     }
 
-    /// Search tabs and the Inspector toggle.
+    /// Search tabs; only drawn while there are two or more.
     pub(super) fn tab_bar(&mut self, ui: &mut egui::Ui, pal: &Pal) {
-        let (mut go, mut close, mut add) = (None, None, false);
-        let n = self.tabs.len();
+        let (mut go, mut close) = (None, None);
         ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 4.0;
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                let on = self.settings.preview;
-                let look = widgets::Look {
-                    fill: if on { pal.accent_soft } else { pal.panel },
-                    fill_hover: if on { pal.accent_soft } else { pal.hover },
-                    stroke: Stroke::new(1.0_f32, if on { pal.accent } else { pal.line }),
-                    text: if on { pal.accent_ink } else { pal.text },
-                    text_hover: if on { pal.accent_ink } else { pal.text },
-                    font: theme::semibold(12.5),
-                    radius: 10,
-                    height: 34.0,
-                    pad_x: 14.0,
-                    min_w: 0.0,
-                };
-                if widgets::button(ui, "\u{25A5}  Inspector", &look).on_hover_text("Show or hide inspector").clicked() {
-                    self.settings.preview = !self.settings.preview;
-                    self.save_settings();
+            ui.spacing_mut().item_spacing.x = 2.0;
+            for i in 0..self.tabs.len() {
+                let text = if i == self.tab { &self.query } else { &self.tabs[i].query };
+                let mut label: String = text.trim().chars().take(22).collect();
+                if label.is_empty() {
+                    label = "New search".into();
                 }
-                ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                    ui.spacing_mut().item_spacing.x = 4.0;
-                    for i in 0..n {
-                        let text = if i == self.tab { self.query.clone() } else { self.tabs[i].query.clone() };
-                        let mut label: String = text.trim().chars().take(22).collect();
-                        if label.is_empty() {
-                            label = "Search".into();
-                        }
-                        let active = i == self.tab;
-                        let look = widgets::Look {
-                            fill: if active { pal.panel } else { Color32::TRANSPARENT },
-                            fill_hover: if active { pal.panel } else { Color32::TRANSPARENT },
-                            stroke: Stroke::new(1.0_f32, if active { pal.line } else { Color32::TRANSPARENT }),
-                            text: if active { pal.accent_ink } else { pal.dim },
-                            text_hover: if active { pal.accent_ink } else { pal.text },
-                            font: if active { theme::semibold(13.0) } else { theme::medium(13.0) },
-                            radius: 10,
-                            height: 34.0,
-                            pad_x: 14.0,
-                            min_w: 0.0,
-                        };
-                        if widgets::button(ui, &label, &look).clicked() {
-                            go = Some(i);
-                        }
-                        if n > 1 && widgets::icon_button(ui, pal, "\u{E711}", vec2(22.0, 22.0), pal.hover, "Close tab (Ctrl+W)").clicked() {
-                            close = Some(i);
-                        }
-                    }
-                    if widgets::icon_button(ui, pal, "\u{E710}", vec2(30.0, 30.0), pal.hover, "New tab (Ctrl+T)").clicked() {
-                        add = true;
-                    }
-                });
-            });
+                if widgets::tab(ui, pal, &label, i == self.tab).clicked() {
+                    go = Some(i);
+                }
+                if widgets::icon_button(ui, pal, "\u{E711}", vec2(22.0, 22.0), pal.hover, "Close tab (Ctrl+W)").clicked() {
+                    close = Some(i);
+                }
+                ui.add_space(6.0);
+            }
         });
         if let Some(i) = close {
             self.close_tab(i);
-        } else if add {
-            self.new_tab();
         } else if let Some(i) = go {
             self.switch_tab(i);
         }
     }
 
-    /// The big rounded search card: input row, option toggles and the Size / Modified chips.
-    pub(super) fn search_card(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
-        let pal = theme::get(ctx);
+    /// The search box with its options, then New tab and the inspector switch.
+    pub(super) fn search_row(&mut self, ui: &mut egui::Ui) {
+        let pal = theme::get(ui.ctx());
+        let (row, _) = ui.allocate_exact_size(vec2(ui.available_width(), SEARCH_H), Sense::hover());
+        let button = vec2(34.0, 34.0);
+        let field = Rect::from_min_max(row.min, pos2(row.right() - button.x * 2.0 - 12.0, row.bottom()));
+
+        let beside = Rect::from_min_max(pos2(field.right(), row.top()), row.max);
+        let mut side = ui.new_child(UiBuilder::new().max_rect(beside).layout(Layout::right_to_left(Align::Center)));
+        side.spacing_mut().item_spacing.x = 2.0;
+        if widgets::icon_toggle(&mut side, &pal, "\u{E90D}", button, "Show or hide inspector", self.settings.preview).clicked() {
+            self.settings.preview = !self.settings.preview;
+            self.save_settings();
+        }
+        if widgets::icon_button(&mut side, &pal, "\u{E710}", button, pal.hover, "New tab (Ctrl+T)").clicked() {
+            self.new_tab();
+        }
+
         let search_id = egui::Id::new("search-box");
-        let focused = ctx.memory(|m| m.has_focus(search_id));
+        let focused = ui.memory(|m| m.has_focus(search_id));
+        let edge = if focused { Stroke::new(1.5_f32, pal.accent) } else { Stroke::new(1.0_f32, pal.line) };
+        ui.painter().rect(field, 8.0, if pal.dark { pal.bg } else { pal.panel }, edge, StrokeKind::Inside);
+        ui.painter().text(
+            pos2(field.left() + 21.0, field.center().y),
+            Align2::CENTER_CENTER,
+            theme::icon("\u{E721}"),
+            theme::icons(15.0),
+            pal.dim,
+        );
+
+        let inside = Rect::from_min_max(pos2(field.left() + 40.0, field.top()), pos2(field.right() - 8.0, field.bottom()));
+        let mut ui = ui.new_child(UiBuilder::new().max_rect(inside).layout(Layout::right_to_left(Align::Center)));
+        let ui = &mut ui;
+        ui.spacing_mut().item_spacing.x = 2.0;
+        // Right to left: the options end up as Aa Word Path é .*
         let mut changed = false;
-        let ring = ui.painter().add(egui::Shape::Noop);
-        let outer = Rect::from_min_size(ui.cursor().min, vec2(0.0, 0.0));
-        let _ = outer;
-        let shadow = egui::Shadow {
-            offset: [0, 8],
-            blur: 30,
-            spread: 0,
-            color: Color32::from_rgba_unmultiplied(0x14, 0x23, 0x46, if pal.dark { 90 } else { 36 }),
-        };
-        let inner = egui::Frame::new().inner_margin(Margin::same(4)).show(ui, |ui| {
-            let width = ui.available_width();
-            widgets::card(&pal, 16).shadow(shadow).show(ui, |ui| {
-                ui.set_width(width - 2.0);
-                ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
-                // --- search row
-                egui::Frame::new().inner_margin(Margin { left: 20, right: 10, top: 6, bottom: 6 }).show(ui, |ui| {
-                    ui.set_min_height(44.0);
-                    ui.horizontal(|ui| {
-                        ui.spacing_mut().item_spacing.x = 0.0;
-                        ui.label(RichText::new("\u{E721}").font(theme::icons(18.0)).color(pal.accent));
-                        ui.add_space(10.0);
-                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                            // option toggles (Aa Word Path é .*)
-                            egui::Frame::new()
-                                .fill(pal.panel2)
-                                .stroke(Stroke::new(1.0_f32, pal.line2))
-                                .corner_radius(11)
-                                .inner_margin(Margin::same(3))
-                                .show(ui, |ui| {
-                                    ui.horizontal(|ui| {
-                                        ui.spacing_mut().item_spacing.x = 2.0;
-                                        let o = &mut self.opts;
-                                        for (label, tip, flag) in [
-                                            (".*", "Regex (Ctrl+R)", &mut o.regex),
-                                            ("\u{e9}", "Diacritics (Ctrl+M)", &mut o.diacritics),
-                                            ("Path", "Match path (Ctrl+U)", &mut o.path),
-                                            ("Word", "Whole words (Ctrl+B)", &mut o.whole_word),
-                                            ("Aa", "Match case (Ctrl+I)", &mut o.case),
-                                        ] {
-                                            if widgets::option(ui, &pal, label, tip.split(" (").next().unwrap_or(tip), *flag)
-                                                .on_hover_text(tip)
-                                                .clicked()
-                                            {
-                                                *flag = !*flag;
-                                                changed = true;
-                                            }
-                                        }
-                                    });
-                                });
-                            ui.add_space(8.0);
-                            let label = self.match_count_label();
-                            ui.add_sized(
-                                vec2(110.0, 20.0),
-                                egui::Label::new(RichText::new(label).font(theme::regular(13.0)).color(pal.dim)),
-                            );
-                            ui.add_space(4.0);
-                            if widgets::icon_button(ui, &pal, "\u{E734}", vec2(30.0, 30.0), pal.hover, "Bookmark this search (Ctrl+D)")
-                                .clicked()
-                            {
-                                crate::bookmarks::add(
-                                    &mut self.bookmarks,
-                                    &self.query,
-                                    self.filter,
-                                    crate::filters::FILTERS[self.filter].0,
-                                );
-                                self.message = Some(("Search bookmarked".into(), std::time::Instant::now()));
-                            }
-                            if !self.query.is_empty()
-                                && widgets::icon_button(ui, &pal, "\u{E711}", vec2(30.0, 30.0), pal.hover, "Clear search").clicked()
-                            {
-                                self.query.clear();
-                                self.focus_search = true;
-                            }
-                            // Active filters sit after the query as chips; a click takes one off.
-                            // The layout runs right to left, so they are added last first.
-                            for (label, which) in self.active_filters().into_iter().rev() {
-                                ui.add_space(6.0);
-                                if widgets::removable(ui, &pal, &label).clicked() {
-                                    match which {
-                                        Active::Type => self.filter = 0,
-                                        Active::Size => self.size_f = 0,
-                                        Active::Date => self.date_f = 0,
-                                    }
-                                }
-                            }
-                            ui.add_space(6.0);
-                            let edit = egui::TextEdit::singleline(&mut self.query)
-                                .hint_text(RichText::new("Search files and folders").font(theme::regular(18.0)).color(pal.dim))
-                                .font(theme::regular(18.0))
-                                .text_color(pal.text)
-                                .frame(false)
-                                .desired_width(f32::INFINITY)
-                                .margin(Margin::symmetric(0, 8))
-                                .id(search_id);
-                            let resp = ui.add(edit);
-                            if self.focus_search {
-                                resp.request_focus();
-                                self.focus_search = false;
-                            }
-                            if resp.gained_focus() || resp.changed() {
-                                self.results_focus = false;
-                            }
-                            self.suggestions(ui, &resp, pal);
-                        });
-                    });
-                });
-            });
-        });
-        let rect = inner.response.rect;
-        let color = if focused { pal.accent_soft } else { Color32::TRANSPARENT };
-        ui.painter().set(ring, egui::Shape::rect_stroke(rect.shrink(2.0), 18.0, Stroke::new(4.0_f32, color), StrokeKind::Middle));
+        let o = &mut self.opts;
+        for (label, tip, flag) in [
+            (".*", "Regex (Ctrl+R)", &mut o.regex),
+            ("\u{e9}", "Diacritics (Ctrl+M)", &mut o.diacritics),
+            ("Path", "Match path (Ctrl+U)", &mut o.path),
+            ("Word", "Whole words (Ctrl+B)", &mut o.whole_word),
+            ("Aa", "Match case (Ctrl+I)", &mut o.case),
+        ] {
+            if widgets::option(ui, &pal, label, tip.split(" (").next().unwrap_or(tip), *flag).on_hover_text(tip).clicked() {
+                *flag = !*flag;
+                changed = true;
+            }
+        }
+        ui.add_space(6.0);
+        let (split, _) = ui.allocate_exact_size(vec2(1.0, 18.0), Sense::hover());
+        ui.painter().rect_filled(split, 0.0, pal.line);
+        ui.add_space(6.0);
+        if widgets::icon_button(ui, &pal, "\u{E734}", vec2(28.0, 28.0), pal.hover, "Bookmark this search (Ctrl+D)").clicked() {
+            crate::bookmarks::add(&mut self.bookmarks, &self.query, self.filter, crate::filters::FILTERS[self.filter].0);
+            self.message = Some(("Search bookmarked".into(), std::time::Instant::now()));
+        }
+        if !self.query.is_empty() && widgets::icon_button(ui, &pal, "\u{E711}", vec2(28.0, 28.0), pal.hover, "Clear search").clicked() {
+            self.query.clear();
+            self.focus_search = true;
+        }
+        ui.add_space(6.0);
+        let edit = egui::TextEdit::singleline(&mut self.query)
+            .hint_text(RichText::new("Search files and folders").font(theme::regular(15.0)).color(pal.dim))
+            .font(theme::regular(15.0))
+            .text_color(pal.text)
+            .frame(false)
+            .desired_width(f32::INFINITY)
+            .margin(Margin::symmetric(0, 8))
+            .id(search_id);
+        let resp = ui.add(edit);
+        if self.focus_search {
+            resp.request_focus();
+            self.focus_search = false;
+        }
+        if resp.gained_focus() || resp.changed() {
+            self.results_focus = false;
+        }
+        self.suggestions(ui, &resp, pal);
         if changed {
             self.save_settings();
         }
     }
 
-    /// File-type segmented pills and the row-density buttons.
-    pub(super) fn pills_row(&mut self, ui: &mut egui::Ui) {
+    /// File types, Size and Modified, then the result count and the row-height switch.
+    pub(super) fn filter_row(&mut self, ui: &mut egui::Ui) {
         let pal = theme::get(ui.ctx());
         ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 0.0;
-            let seg = |ui: &mut egui::Ui, add: &mut dyn FnMut(&mut egui::Ui)| {
-                egui::Frame::new()
-                    .fill(pal.panel)
-                    .stroke(Stroke::new(1.0_f32, pal.line))
-                    .corner_radius(12)
-                    .inner_margin(Margin::same(3))
-                    .show(ui, |ui| {
-                        ui.horizontal(|ui| {
-                            ui.spacing_mut().item_spacing.x = 6.0;
-                            add(ui)
-                        });
-                    });
-            };
-            seg(ui, &mut |ui| {
-                for (label, idx) in PILLS {
-                    if widgets::segment(ui, &pal, label, self.filter == idx, 0.0).clicked() {
-                        self.filter = idx;
-                    }
+            ui.spacing_mut().item_spacing.x = 2.0;
+            for (label, idx) in PILLS {
+                if widgets::tab(ui, &pal, label, self.filter == idx).clicked() {
+                    self.filter = idx;
                 }
-            });
-            ui.add_space(10.0);
+            }
+            ui.add_space(4.0);
+            let (split, _) = ui.allocate_exact_size(vec2(1.0, 16.0), Sense::hover());
+            ui.painter().rect_filled(split, 0.0, pal.line);
+            ui.add_space(4.0);
             pick(ui, "size-menu", "Size", &SIZES, &mut self.size_f);
-            ui.add_space(6.0);
             pick(ui, "date-menu", "Modified", &DATES, &mut self.date_f);
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                seg(ui, &mut |ui| {
-                    ui.spacing_mut().item_spacing.x = 2.0;
-                    // right_to_left parent: draw compact first so comfortable ends up on the left
-                    if widgets::segment(ui, &pal, "\u{2630}", self.settings.compact, 36.0).on_hover_text("Compact rows").clicked() {
-                        self.settings.compact = true;
-                        self.save_settings();
-                    }
-                    if widgets::segment(ui, &pal, "\u{25A4}", !self.settings.compact, 36.0).on_hover_text("Comfortable rows").clicked() {
-                        self.settings.compact = false;
-                        self.save_settings();
-                    }
-                });
+                // The smallest window has no room left here; the switch returns with the space.
+                if ui.available_width() < 32.0 {
+                    return;
+                }
+                let compact = self.settings.compact;
+                if widgets::icon_toggle(ui, &pal, "\u{E8FD}", vec2(28.0, 28.0), "Compact rows", compact).clicked() {
+                    self.settings.compact = !compact;
+                    self.save_settings();
+                }
+                ui.add_space(6.0);
+                // Only for a search or filter. Narrow windows drop it; the status bar has it too.
+                let Some(label) = self.match_count_label() else { return };
+                let count = ui.painter().layout_no_wrap(label, theme::regular(13.0), pal.dim);
+                if count.size().x + 8.0 < ui.available_width() {
+                    ui.label(count);
+                }
             });
         });
-    }
-
-    /// The filters in force, as the chips in the search box show them.
-    fn active_filters(&self) -> Vec<(String, Active)> {
-        let mut out = Vec::new();
-        if let Some((label, _)) = PILLS.iter().find(|(_, i)| *i == self.filter && *i != 0) {
-            out.push((label.to_string(), Active::Type));
-        }
-        if self.size_f != 0 {
-            out.push((SIZES[self.size_f].0.to_string(), Active::Size));
-        }
-        if self.date_f != 0 {
-            out.push((DATES[self.date_f].0.to_string(), Active::Date));
-        }
-        out
     }
 
     pub(super) fn indexed_count(&self) -> u64 {
@@ -390,16 +292,11 @@ impl App {
             || self.settings.content_search
     }
 
-    fn match_count_label(&self) -> String {
-        if self.has_active_search() {
-            if self.ids.len() == 1 {
-                "1 result".into()
-            } else {
-                format!("{} results", thousands(self.ids.len() as u64))
-            }
-        } else {
-            format!("{} items", thousands(self.indexed_count().max(self.ids.len() as u64)))
-        }
+    fn match_count_label(&self) -> Option<String> {
+        self.has_active_search().then(|| match self.ids.len() {
+            1 => "1 result".into(),
+            n => format!("{} results", thousands(n as u64)),
+        })
     }
 
     fn status_left(&self) -> String {
@@ -459,16 +356,16 @@ impl App {
     pub(super) fn status(&self, ui: &mut egui::Ui) {
         let pal = theme::get(ui.ctx());
         ui.horizontal_centered(|ui| {
-            ui.label(RichText::new(self.status_left()).font(theme::regular(12.5)).color(pal.dim));
+            ui.label(RichText::new(self.status_left()).font(theme::regular(12.0)).color(pal.dim));
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 if crate::watch::CATCHING_UP.load(Ordering::Relaxed) {
-                    ui.label(RichText::new("Index catching up\u{2026}").font(theme::medium(12.5)).color(pal.text))
+                    ui.label(RichText::new("Index catching up\u{2026}").font(theme::semibold(12.0)).color(pal.text))
                         .on_hover_text("Windows missed some file changes, so QuickFind is reading those folders again.");
                     ui.add_space(10.0);
                 }
                 if self.progress.running.load(Ordering::Relaxed) {
                     let found = self.progress.found.load(Ordering::Relaxed);
-                    ui.label(RichText::new(format!("{} found", thousands(found))).font(theme::medium(12.5)).color(pal.text));
+                    ui.label(RichText::new(format!("{} found", thousands(found))).font(theme::semibold(12.0)).color(pal.text));
                     ui.add_space(10.0);
                     progress_bar(ui, &pal, self.progress_fraction(found));
                     ui.add_space(10.0);
@@ -479,7 +376,7 @@ impl App {
                         let short: String = cur.chars().take(42).collect();
                         format!("Reading {short}{}", if cur.chars().count() > 42 { "\u{2026}" } else { "" })
                     };
-                    ui.label(RichText::new(label).font(theme::regular(12.5)).color(pal.dim));
+                    ui.label(RichText::new(label).font(theme::regular(12.0)).color(pal.dim));
                     ui.add_space(10.0);
                     let t = ui.ctx().input(|i| i.time) as f32;
                     let (r, _) = ui.allocate_exact_size(vec2(8.0, 8.0), Sense::hover());
@@ -488,14 +385,12 @@ impl App {
                 } else {
                     let indexed = self.indexed_count();
                     let mode = *crate::startup::MODE.lock();
-                    let text = if indexed > 0 && !mode.is_empty() {
-                        format!("{} in the list, {mode}", thousands(indexed))
-                    } else if indexed > 0 {
-                        format!("{} in the list", thousands(indexed))
-                    } else {
-                        "Getting the file list ready\u{2026}".to_string()
-                    };
-                    ui.label(RichText::new(text).font(theme::regular(12.5)).color(pal.dim)).on_hover_text(
+                    // The count is on the left already.
+                    let text = if indexed > 0 { format!("Index {mode}") } else { "Getting the file list ready\u{2026}".to_string() };
+                    if indexed > 0 && mode.is_empty() {
+                        return;
+                    }
+                    ui.label(RichText::new(text).font(theme::regular(12.0)).color(pal.dim)).on_hover_text(
                         "QuickFind keeps a list of every file name on your drives so searches are instant. \
                          It updates itself as files change.",
                     );
@@ -522,15 +417,7 @@ fn progress_bar(ui: &mut egui::Ui, pal: &Pal, fraction: f32) {
     ui.painter().rect_filled(Rect::from_min_size(r.min, vec2(w, 5.0)), 3.0, pal.accent);
 }
 
-/// One caption button (46x44): glyph, hover fill (red for close).
-#[derive(Clone, Copy)]
-enum Active {
-    Type,
-    Size,
-    Date,
-}
-
-/// A Size or Modified dropdown: the pill shows the choice, the list below it sets it.
+/// A Size or Modified dropdown: the label shows the choice, the list below it sets it.
 fn pick(ui: &mut egui::Ui, id: &str, name: &str, options: &[(&str, &str)], value: &mut usize) {
     let pal = theme::get(ui.ctx());
     let label = if *value == 0 { name.to_string() } else { format!("{name}: {}", options[*value].0) };
@@ -551,11 +438,12 @@ fn pick(ui: &mut egui::Ui, id: &str, name: &str, options: &[(&str, &str)], value
     });
 }
 
-fn glyph_is_maximize(glyph: &str) -> bool {
+fn glyph_is_maximize(glyph: &'static str) -> bool {
     glyph == "\u{E922}" || glyph == "\u{E923}"
 }
 
-fn caption(ui: &mut egui::Ui, pal: &Pal, glyph: &str, size: egui::Vec2, hover: Color32, close: bool, tip: &str) -> egui::Response {
+/// One caption button: glyph, hover fill (red for close).
+fn caption(ui: &mut egui::Ui, pal: &Pal, glyph: &'static str, size: egui::Vec2, hover: Color32, close: bool, tip: &str) -> egui::Response {
     let (rect, resp) = ui.allocate_exact_size(size, Sense::click());
     // Over the maximize button Windows keeps the mouse to itself, so it reports the hover.
     let hovered = resp.hovered() || (glyph_is_maximize(glyph) && crate::snap::max_hovered());
@@ -569,7 +457,7 @@ fn caption(ui: &mut egui::Ui, pal: &Pal, glyph: &str, size: egui::Vec2, hover: C
     } else {
         pal.dim
     };
-    ui.painter().text(pos2(rect.center().x, rect.center().y), Align2::CENTER_CENTER, glyph, theme::icons(10.0), color);
+    ui.painter().text(pos2(rect.center().x, rect.center().y), Align2::CENTER_CENTER, theme::icon(glyph), theme::icons(10.0), color);
     widgets::accessible(ui, &resp, rect.shrink(2.0), 0.0, egui::WidgetType::Button, tip, None);
     resp.on_hover_text(tip)
 }

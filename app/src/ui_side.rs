@@ -15,14 +15,12 @@ impl App {
             self.index_settings_link(ui, ctx, &pal);
             ui.with_layout(Layout::top_down(Align::Min), |ui| {
                 egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-                    ui.spacing_mut().item_spacing.y = 2.0;
-                    ui.add_space(0.0);
-                    ui.label(RichText::new("Locations").font(theme::semibold(12.5)).color(pal.dim));
-                    ui.add_space(4.0);
+                    ui.spacing_mut().item_spacing.y = 1.0;
+                    heading(ui, &pal, "Locations");
                     let counts = *crate::search::DRIVE_COUNTS.lock();
                     let total = crate::search::INDEXED.load(Ordering::Relaxed);
                     let all_text = if total > 0 { thousands(total) } else { String::new() };
-                    if nav_row(ui, &pal, "\u{25A5}", "All locations", &all_text, self.location.is_none()).clicked() {
+                    if nav_row(ui, &pal, "\u{E7F4}", "All locations", &all_text, Some(self.location.is_none())).clicked() {
                         self.location = None;
                     }
                     let labels = self.drive_labels.clone();
@@ -32,24 +30,24 @@ impl App {
                         let text = if n > 0 { thousands(n) } else { String::new() };
                         let key = root.to_ascii_lowercase();
                         let on = self.location.as_deref() == Some(key.as_str());
-                        if nav_row(ui, &pal, "\u{25A3}", &label, &text, on).clicked() {
+                        if nav_row(ui, &pal, "\u{EDA2}", &label, &text, Some(on)).clicked() {
                             self.location = Some(key);
                         }
                     }
-                    ui.add_space(14.0);
-                    ui.label(RichText::new("Saved searches").font(theme::semibold(12.5)).color(pal.dim));
-                    ui.add_space(4.0);
+                    ui.add_space(18.0);
+                    heading(ui, &pal, "Saved searches");
                     let marks = self.bookmarks.clone();
                     let mut open = None;
                     let mut edit: Option<(usize, u8)> = None;
                     for (i, b) in marks.iter().enumerate() {
-                        let glyph = if b.pinned { "\u{2605}" } else { "\u{2606}" };
+                        let glyph = if b.pinned { "\u{E735}" } else { "\u{E734}" };
                         let hint = if i < 9 { format!("Ctrl+{}", i + 1) } else { String::new() };
-                        let resp = nav_row(ui, &pal, glyph, &b.name, &hint, false);
+                        let resp = nav_row(ui, &pal, glyph, &b.name, &hint, None);
                         if resp.clicked() {
                             open = Some(b.clone());
                         }
                         resp.context_menu(|ui| {
+                            crate::widgets::menu_rows(ui);
                             let actions =
                                 [(if b.pinned { "Unpin" } else { "Pin to top" }, 0u8), ("Move up", 1), ("Move down", 2), ("Remove", 3)];
                             for (label, code) in actions {
@@ -73,14 +71,10 @@ impl App {
                         self.focus_search = true;
                     }
                     if marks.is_empty() {
-                        ui.add(
-                            egui::Label::new(
-                                RichText::new("Bookmark a search with the star in the search bar.")
-                                    .font(theme::regular(11.5))
-                                    .color(pal.dim),
-                            )
-                            .wrap(),
-                        );
+                        egui::Frame::new().inner_margin(Margin::symmetric(10, 2)).show(ui, |ui| {
+                            let hint = RichText::new("Bookmark a search with the star in the search bar.");
+                            ui.add(egui::Label::new(hint.font(theme::regular(12.0)).color(pal.dim)).wrap());
+                        });
                     }
                 });
             });
@@ -89,15 +83,7 @@ impl App {
 
     /// "Index settings" link with a menu of indexing options.
     fn index_settings_link(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, pal: &Pal) {
-        let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 36.0), Sense::click());
-        if resp.hovered() {
-            ui.painter().rect_filled(rect, 10.0, pal.hover);
-        }
-        let color = if resp.hovered() { pal.text } else { pal.dim };
-        ui.painter().text(pos2(rect.left() + 20.0, rect.center().y), Align2::CENTER_CENTER, "\u{E713}", theme::icons(14.0), color);
-        ui.painter().text(pos2(rect.left() + 38.0, rect.center().y), Align2::LEFT_CENTER, "Index settings", theme::regular(13.0), color);
-        crate::widgets::accessible(ui, &resp, rect, 10.0, egui::WidgetType::Button, "Index settings", None);
-        let resp = resp.on_hover_cursor(CursorIcon::PointingHand);
+        let resp = nav_row(ui, pal, "\u{E713}", "Index settings", "", None);
         let id = egui::Id::new("index-settings-popup");
         if resp.clicked() {
             ui.memory_mut(|m| m.toggle_popup(id));
@@ -113,11 +99,11 @@ impl App {
                 self.index_menu(ui, ctx);
             },
         );
-        ui.add_space(8.0);
     }
 
     /// Rebuild + indexing toggles (used by the sidebar link and the Tools menu).
     pub(super) fn index_menu(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+        crate::widgets::menu_rows(ui);
         if ui.button("Rebuild index").clicked() {
             self.settings.apply_rules();
             crate::startup::rebuild(self.index.clone(), self.progress.clone(), ctx.clone());
@@ -125,8 +111,8 @@ impl App {
         }
         ui.separator();
         let mut ch = false;
-        ch |= ui.checkbox(&mut self.settings.junk, "Exclude system junk (Temp, Recycle Bin, ~$\u{2026})").changed();
-        ch |= ui.checkbox(&mut self.settings.include_extra, "Index USB / removable and network drives").changed();
+        ch |= menu_check(ui, &mut self.settings.junk, "Exclude system junk (Temp, Recycle Bin, ~$\u{2026})");
+        ch |= menu_check(ui, &mut self.settings.include_extra, "Index USB / removable and network drives");
         if ch {
             self.settings.apply_rules();
             self.refresh_drives();
@@ -136,33 +122,51 @@ impl App {
     }
 }
 
-/// One sidebar row: glyph, label, count (mono). Selected rows use the soft accent.
-fn nav_row(ui: &mut egui::Ui, pal: &Pal, glyph: &str, label: &str, count: &str, selected: bool) -> egui::Response {
-    let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 36.0), Sense::click());
-    if selected {
-        ui.painter().rect_filled(rect, 10.0, pal.accent_soft);
-    } else if resp.hovered() {
-        ui.painter().rect_filled(rect, 10.0, pal.hover);
+/// A tickable menu row. Returns true when it was flipped.
+fn menu_check(ui: &mut egui::Ui, v: &mut bool, label: &str) -> bool {
+    let hit = crate::widgets::check_item(ui, *v, label, "").clicked();
+    *v ^= hit;
+    hit
+}
+
+fn heading(ui: &mut egui::Ui, pal: &Pal, text: &str) {
+    ui.horizontal(|ui| {
+        ui.add_space(10.0);
+        ui.label(RichText::new(text).font(theme::semibold(12.0)).color(pal.dim));
+    });
+    ui.add_space(5.0);
+}
+
+/// One sidebar row: icon, label, count. `selected` is None for rows that only run something.
+pub(super) fn nav_row(
+    ui: &mut egui::Ui,
+    pal: &Pal,
+    glyph: &'static str,
+    label: &str,
+    count: &str,
+    selected: Option<bool>,
+) -> egui::Response {
+    let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 30.0), Sense::click());
+    let on = selected == Some(true);
+    if on || resp.hovered() {
+        ui.painter().rect_filled(rect, 6.0, if on { pal.line2 } else { pal.hover });
     }
-    let color = if selected { pal.accent_ink } else { pal.text };
-    ui.painter().text(pos2(rect.left() + 19.0, rect.center().y), Align2::CENTER_CENTER, glyph, theme::regular(12.0), color);
-    let font = if selected { theme::semibold(13.0) } else { theme::regular(13.0) };
+    let y = rect.center().y;
+    let icon = if on { pal.text } else { pal.dim };
+    ui.painter().text(pos2(rect.left() + 18.0, y), Align2::CENTER_CENTER, theme::icon(glyph), theme::icons(14.0), icon);
     let mut right = rect.right() - 10.0;
     if !count.is_empty() {
-        let g = ui.painter().layout_no_wrap(count.to_string(), theme::mono(12.0), pal.dim.gamma_multiply(0.8));
-        right -= g.size().x;
-        ui.painter().galley(pos2(right, rect.center().y - g.size().y / 2.0), g, pal.dim);
-        right -= 8.0;
+        let r = ui.painter().text(pos2(right, y), Align2::RIGHT_CENTER, count, theme::regular(12.0), pal.dim);
+        right = r.left() - 8.0;
     }
-    let galley = ui.painter().layout(label.to_string(), font, color, (right - (rect.left() + 38.0)).max(20.0));
-    let y = rect.center().y - galley.size().y / 2.0;
-    ui.painter().with_clip_rect(egui::Rect::from_min_max(pos2(rect.left() + 38.0, rect.top()), pos2(right, rect.bottom()))).galley(
-        pos2(rect.left() + 38.0, y),
-        galley,
-        color,
-    );
-    let _ = Margin::ZERO;
+    let left = rect.left() + if glyph.is_empty() { 10.0 } else { 34.0 };
+    let font = if on { theme::semibold(13.0) } else { theme::regular(13.0) };
+    let mut job = egui::text::LayoutJob::simple_singleline(label.to_string(), font, pal.text);
+    job.wrap = egui::text::TextWrapping::truncate_at_width((right - left).max(20.0));
+    let galley = ui.painter().layout_job(job);
+    ui.painter().galley(pos2(left, y - galley.size().y / 2.0), galley, pal.text);
     let name = if count.is_empty() { label.to_string() } else { format!("{label}, {count}") };
-    crate::widgets::accessible(ui, &resp, rect, 10.0, egui::WidgetType::SelectableLabel, &name, Some(selected));
+    let role = if selected.is_some() { egui::WidgetType::SelectableLabel } else { egui::WidgetType::Button };
+    crate::widgets::accessible(ui, &resp, rect.shrink(1.0), 6.0, role, &name, selected);
     resp.on_hover_cursor(CursorIcon::PointingHand)
 }

@@ -47,9 +47,17 @@ All notable changes to QuickFind. Versions follow [semantic versioning](https://
 - Content search reads at most 2 MB of each file.
 - Full releases refuse to build unsigned.
 - Rename refuses to overwrite an existing file.
-- Size and date filters are dropdowns beside the type pills, and active filters show as chips in the search box.
+- A quieter, denser main window: one search row, flat file-type filters, neutral greys with the accent kept for focus and selection, more results on screen, and file names given the room before folder paths.
+- Windows uses Segoe UI and the Windows 11 icons, so sizes and dates line up in columns.
+- Size and date filters are dropdowns beside the file types, and each shows its choice.
+- Search tabs appear once there are two or more; the inspector and row height are icon buttons.
+- Narrow windows leave out whole columns instead of cutting them off.
 - When Windows misses file changes, the affected folder is read again and the status bar says the index is catching up.
 - Each file uses 8 bytes less memory, and memory is handed back to Windows while QuickFind is hidden.
+
+### Fixed
+- The Options window laid its settings out in one long row that ran off the screen.
+- Icons were missing on computers without the Segoe icon font (Linux, macOS).
 
 ### Removed
 - The old WPF prototype and development screenshots.

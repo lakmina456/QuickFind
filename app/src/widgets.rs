@@ -1,4 +1,4 @@
-//! Small drawn controls shared by the window: pill buttons, icon buttons, links.
+//! Small drawn controls shared by the window: buttons, tabs, icon buttons, dropdowns.
 
 use crate::theme::Pal;
 use eframe::egui::{
@@ -76,52 +76,53 @@ fn drawn(ui: &mut Ui, label: &str, name: &str, look: &Look, on: Option<bool>) ->
     resp.on_hover_cursor(CursorIcon::PointingHand)
 }
 
-/// Segment inside a segmented control (file-type pills): accent fill when selected.
-pub fn segment(ui: &mut Ui, pal: &Pal, label: &str, on: bool, min_w: f32) -> Response {
+/// One choice in a row of text tabs (file types, search tabs). The chosen one gets a quiet neutral
+/// fill, so the accent colour stays free for selection and focus.
+pub fn tab(ui: &mut Ui, pal: &Pal, label: &str, on: bool) -> Response {
     let look = Look {
-        fill: if on { pal.accent_fill } else { Color32::TRANSPARENT },
-        fill_hover: if on { pal.accent_fill } else { pal.hover },
+        fill: if on { pal.line2 } else { Color32::TRANSPARENT },
+        fill_hover: if on { pal.line2 } else { pal.hover },
         stroke: Stroke::NONE,
-        text: if on { pal.on_accent } else { pal.dim },
-        text_hover: if on { pal.on_accent } else { pal.text },
-        font: if on { crate::theme::semibold(13.0) } else { crate::theme::medium(13.0) },
-        radius: 9,
-        height: 34.0,
-        pad_x: 14.0,
-        min_w,
+        text: if on { pal.text } else { pal.dim },
+        text_hover: pal.text,
+        font: if on { crate::theme::semibold(13.0) } else { crate::theme::regular(13.0) },
+        radius: 6,
+        height: 28.0,
+        pad_x: 9.0,
+        min_w: 0.0,
     };
     toggle_button(ui, label, &look, Some(on))
 }
 
-/// Option toggle inside the search card (Aa, Word, Path, é, .*); `name` is the spoken name.
+/// Option toggle inside the search box (Aa, Word, Path, é, .*); `name` is the spoken name.
 pub fn option(ui: &mut Ui, pal: &Pal, label: &str, name: &str, on: bool) -> Response {
     let look = Look {
-        fill: if on { pal.accent_fill } else { Color32::TRANSPARENT },
-        fill_hover: if on { pal.accent_fill } else { pal.hover },
+        fill: if on { pal.accent_soft } else { Color32::TRANSPARENT },
+        fill_hover: if on { pal.accent_soft } else { pal.hover },
         stroke: Stroke::NONE,
-        text: if on { pal.on_accent } else { pal.dim },
-        text_hover: if on { pal.on_accent } else { pal.text },
-        font: crate::theme::semibold(13.0),
-        radius: 8,
-        height: 32.0,
-        pad_x: 10.0,
-        min_w: 42.0,
+        text: if on { pal.accent_ink } else { pal.dim },
+        text_hover: if on { pal.accent_ink } else { pal.text },
+        font: if on { crate::theme::semibold(12.5) } else { crate::theme::regular(12.5) },
+        radius: 5,
+        height: 26.0,
+        pad_x: 7.0,
+        min_w: 28.0,
     };
     drawn(ui, label, name, &look, Some(on))
 }
 
-/// Secondary action button (panel2 fill, outlined, radius 10).
+/// Secondary action button (outlined).
 pub fn action(ui: &mut Ui, pal: &Pal, label: &str, width: Option<f32>) -> Response {
     let look = Look {
-        fill: pal.panel2,
+        fill: pal.panel,
         fill_hover: pal.hover,
         stroke: Stroke::new(1.0_f32, pal.line),
         text: pal.text,
         text_hover: pal.text,
-        font: crate::theme::medium(13.0),
-        radius: 10,
-        height: 38.0,
-        pad_x: 16.0,
+        font: crate::theme::regular(13.0),
+        radius: 6,
+        height: 32.0,
+        pad_x: 14.0,
         min_w: width.unwrap_or(0.0),
     };
     button(ui, label, &look)
@@ -136,77 +137,93 @@ pub fn primary(ui: &mut Ui, pal: &Pal, label: &str, width: Option<f32>) -> Respo
         text: pal.on_accent,
         text_hover: pal.on_accent,
         font: crate::theme::semibold(13.0),
-        radius: 10,
-        height: 38.0,
-        pad_x: 16.0,
+        radius: 6,
+        height: 32.0,
+        pad_x: 14.0,
         min_w: width.unwrap_or(0.0),
     };
     button(ui, label, &look)
 }
 
-/// A square icon button (Segoe MDL2 glyph).
-pub fn icon_button(ui: &mut Ui, pal: &Pal, glyph: &str, size: Vec2, hover_fill: Color32, tip: &str) -> Response {
+/// Roomier rows for a menu; call it first inside the menu.
+pub fn menu_rows(ui: &mut Ui) {
+    ui.set_min_width(200.0);
+    ui.spacing_mut().interact_size.y = 26.0;
+    ui.spacing_mut().item_spacing.y = 1.0;
+    ui.spacing_mut().button_padding.x = 8.0;
+    let w = &mut ui.visuals_mut().widgets;
+    w.inactive.weak_bg_fill = Color32::TRANSPARENT;
+    w.inactive.bg_stroke = Stroke::NONE;
+    w.hovered.bg_stroke = Stroke::NONE;
+}
+
+/// The tick sits on the right, so every label in a menu starts at the same edge.
+pub fn check_item(ui: &mut Ui, on: bool, label: &str, shortcut: &str) -> Response {
+    let right = if on { format!("{shortcut}   \u{2714}").trim_start().to_string() } else { shortcut.to_string() };
+    let resp = ui.add(egui::Button::new(label).shortcut_text(right));
+    resp.widget_info(|| WidgetInfo::selected(WidgetType::Checkbox, ui.is_enabled(), on, label));
+    resp
+}
+
+/// Settings pages: taller rows, and outlined check boxes that stand out from the page.
+pub fn form(ui: &mut Ui, pal: &Pal) {
+    ui.spacing_mut().interact_size.y = 26.0;
+    ui.spacing_mut().item_spacing = vec2(10.0, 5.0);
+    ui.spacing_mut().icon_spacing = 7.0;
+    ui.spacing_mut().icon_width = 16.0;
+    let edge = Stroke::new(1.0_f32, pal.dim.lerp_to_gamma(pal.panel, 0.25));
+    let w = &mut ui.visuals_mut().widgets;
+    w.inactive.bg_fill = pal.panel;
+    w.inactive.weak_bg_fill = pal.panel;
+    w.inactive.bg_stroke = edge;
+    w.hovered.bg_stroke = edge;
+}
+
+/// Centred grey text that wraps at `width`, for use inside a centred layout.
+pub fn note(ui: &mut Ui, pal: &Pal, text: &str, size: f32, width: f32) {
+    let side = ((ui.available_width() - width) / 2.0).max(0.0) as i8;
+    egui::Frame::new().inner_margin(egui::Margin::symmetric(side, 0)).show(ui, |ui| {
+        ui.add(egui::Label::new(egui::RichText::new(text).font(crate::theme::regular(size)).color(pal.dim)).wrap());
+    });
+}
+
+/// A square icon button (Segoe icon glyph).
+pub fn icon_button(ui: &mut Ui, pal: &Pal, glyph: &'static str, size: Vec2, hover_fill: Color32, tip: &str) -> Response {
+    drawn_icon(ui, pal, glyph, size, hover_fill, tip, None)
+}
+
+/// An icon button that stays lit while `on`.
+pub fn icon_toggle(ui: &mut Ui, pal: &Pal, glyph: &'static str, size: Vec2, tip: &str, on: bool) -> Response {
+    drawn_icon(ui, pal, glyph, size, pal.hover, tip, Some(on))
+}
+
+fn drawn_icon(ui: &mut Ui, pal: &Pal, glyph: &'static str, size: Vec2, hover_fill: Color32, tip: &str, on: Option<bool>) -> Response {
     let (rect, resp) = ui.allocate_exact_size(size, Sense::click());
-    let hovered = resp.hovered();
-    if hovered {
-        ui.painter().rect_filled(rect, 8.0, hover_fill);
+    let lit = on == Some(true);
+    if lit || resp.hovered() {
+        ui.painter().rect_filled(rect, 6.0, if lit { pal.line2 } else { hover_fill });
     }
-    let color = if hovered { pal.text } else { pal.dim };
-    ui.painter().text(rect.center(), Align2::CENTER_CENTER, glyph, crate::theme::icons(14.0), color);
-    accessible(ui, &resp, rect, 8.0, WidgetType::Button, tip, None);
+    let color = if lit || resp.hovered() { pal.text } else { pal.dim };
+    ui.painter().text(rect.center(), Align2::CENTER_CENTER, crate::theme::icon(glyph), crate::theme::icons(14.0), color);
+    accessible(ui, &resp, rect, 6.0, if on.is_some() { WidgetType::SelectableLabel } else { WidgetType::Button }, tip, on);
     resp.on_hover_text(tip).on_hover_cursor(CursorIcon::PointingHand)
 }
 
-/// A small `egui::Frame` look used for cards.
-pub fn card(pal: &Pal, radius: u8) -> egui::Frame {
-    egui::Frame::new().fill(pal.panel).stroke(Stroke::new(1.0_f32, pal.line)).corner_radius(radius)
-}
-
-/// A pill with a chevron that opens a short list (the Size and Modified filters).
+/// A label with a chevron that opens a short list (the Size and Modified filters).
 pub fn dropdown(ui: &mut Ui, pal: &Pal, label: &str, on: bool) -> Response {
-    let font = if on { crate::theme::semibold(13.0) } else { crate::theme::medium(13.0) };
-    let text = if on { pal.accent_ink } else { pal.text };
+    let font = if on { crate::theme::semibold(13.0) } else { crate::theme::regular(13.0) };
+    let text = if on { pal.text } else { pal.dim };
     let galley = ui.painter().layout_no_wrap(label.to_string(), font, text);
-    let w = galley.size().x + 13.0 + 8.0 + 10.0 + 12.0;
-    let (rect, resp) = ui.allocate_exact_size(vec2(w, 30.0), Sense::click());
-    let fill = if on {
-        pal.accent_soft
-    } else if resp.hovered() {
-        pal.hover
-    } else {
-        pal.panel
-    };
-    let r = CornerRadius::same(15);
-    ui.painter().rect_filled(rect, r, fill);
-    ui.painter().rect_stroke(rect, r, Stroke::new(1.0_f32, if on { pal.accent } else { pal.line }), StrokeKind::Inside);
+    let w = galley.size().x + 10.0 + 6.0 + 9.0 + 10.0;
+    let (rect, resp) = ui.allocate_exact_size(vec2(w, 28.0), Sense::click());
+    let r = CornerRadius::same(6);
+    if on || resp.hovered() {
+        ui.painter().rect_filled(rect, r, if on { pal.line2 } else { pal.hover });
+    }
     let y = rect.center().y - galley.size().y / 2.0;
-    ui.painter().galley(egui::pos2(rect.left() + 13.0, y), galley, text);
-    let chevron = egui::pos2(rect.right() - 17.0, rect.center().y);
-    ui.painter().text(
-        chevron,
-        egui::Align2::CENTER_CENTER,
-        "\u{E70D}",
-        crate::theme::icons(9.0),
-        if on { pal.accent_ink } else { pal.dim },
-    );
+    ui.painter().galley(egui::pos2(rect.left() + 10.0, y), galley, text);
+    let chevron = egui::pos2(rect.right() - 14.5, rect.center().y);
+    ui.painter().text(chevron, Align2::CENTER_CENTER, crate::theme::icon("\u{E70D}"), crate::theme::icons(8.0), pal.dim);
     accessible(ui, &resp, rect, r, WidgetType::ComboBox, label, None);
     resp.on_hover_cursor(CursorIcon::PointingHand)
-}
-
-/// An active filter shown inside the search box; a click takes it off.
-pub fn removable(ui: &mut Ui, pal: &Pal, label: &str) -> Response {
-    let font = crate::theme::semibold(12.5);
-    let galley = ui.painter().layout_no_wrap(label.to_string(), font, pal.accent_ink);
-    let w = galley.size().x + 10.0 + 6.0 + 10.0 + 9.0;
-    let (rect, resp) = ui.allocate_exact_size(vec2(w, 26.0), Sense::click());
-    let r = CornerRadius::same(13);
-    let fill = if resp.hovered() { pal.accent_soft.gamma_multiply(1.4) } else { pal.accent_soft };
-    ui.painter().rect_filled(rect, r, fill);
-    let y = rect.center().y - galley.size().y / 2.0;
-    ui.painter().galley(egui::pos2(rect.left() + 10.0, y), galley, pal.accent_ink);
-    let x = egui::pos2(rect.right() - 14.0, rect.center().y);
-    ui.painter().text(x, egui::Align2::CENTER_CENTER, "\u{E711}", crate::theme::icons(8.0), pal.accent_ink);
-    let name = format!("Remove filter: {label}");
-    accessible(ui, &resp, rect, r, WidgetType::Button, &name, None);
-    resp.on_hover_text(name).on_hover_cursor(CursorIcon::PointingHand)
 }

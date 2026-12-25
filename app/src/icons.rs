@@ -10,23 +10,36 @@ pub struct IconCache {
 
 impl IconCache {
     /// The icon for a file extension (lower-case) or "<dir>" for folders; None when unavailable.
+    /// Scaled displays get the 32 px picture, which stays sharp where 16 px would be stretched.
     pub fn get(&mut self, ctx: &egui::Context, key: &str) -> Option<TextureHandle> {
-        if let Some(t) = self.map.get(key) {
+        self.sized(ctx, key, ctx.pixels_per_point() > 1.0)
+    }
+
+    /// The 32 px icon, for the inspector.
+    pub fn large(&mut self, ctx: &egui::Context, key: &str) -> Option<TextureHandle> {
+        self.sized(ctx, key, true)
+    }
+
+    fn sized(&mut self, ctx: &egui::Context, key: &str, large: bool) -> Option<TextureHandle> {
+        let slot = format!("{}{key}", if large { "32:" } else { "16:" });
+        if let Some(t) = self.map.get(&slot) {
             return t.clone();
         }
-        let tex = load(key).map(|img| ctx.load_texture(format!("icon-{key}"), img, TextureOptions::LINEAR));
-        self.map.insert(key.to_string(), tex.clone());
+        let tex = load(key, large).map(|img| ctx.load_texture(format!("icon-{slot}"), img, TextureOptions::LINEAR));
+        self.map.insert(slot, tex.clone());
         tex
     }
 }
 
 #[cfg(windows)]
-fn load(key: &str) -> Option<ColorImage> {
+fn load(key: &str, large: bool) -> Option<ColorImage> {
     use windows_sys::Win32::Graphics::Gdi::{
         DeleteObject, GetDC, GetDIBits, GetObjectW, ReleaseDC, BITMAP, BITMAPINFO, BITMAPINFOHEADER, BI_RGB, DIB_RGB_COLORS,
     };
     use windows_sys::Win32::Storage::FileSystem::{FILE_ATTRIBUTE_DIRECTORY, FILE_ATTRIBUTE_NORMAL};
-    use windows_sys::Win32::UI::Shell::{SHGetFileInfoW, SHFILEINFOW, SHGFI_ICON, SHGFI_SMALLICON, SHGFI_USEFILEATTRIBUTES};
+    use windows_sys::Win32::UI::Shell::{
+        SHGetFileInfoW, SHFILEINFOW, SHGFI_ICON, SHGFI_LARGEICON, SHGFI_SMALLICON, SHGFI_USEFILEATTRIBUTES,
+    };
     use windows_sys::Win32::UI::WindowsAndMessaging::{DestroyIcon, GetIconInfo, ICONINFO};
 
     let (name, attr) =
@@ -39,7 +52,7 @@ fn load(key: &str) -> Option<ColorImage> {
             attr,
             &mut info,
             std::mem::size_of::<SHFILEINFOW>() as u32,
-            SHGFI_ICON | SHGFI_SMALLICON | SHGFI_USEFILEATTRIBUTES,
+            SHGFI_ICON | if large { SHGFI_LARGEICON } else { SHGFI_SMALLICON } | SHGFI_USEFILEATTRIBUTES,
         );
         if r == 0 || info.hIcon.is_null() {
             return None;
@@ -84,6 +97,6 @@ fn load(key: &str) -> Option<ColorImage> {
 }
 
 #[cfg(not(windows))]
-fn load(_key: &str) -> Option<ColorImage> {
+fn load(_key: &str, _large: bool) -> Option<ColorImage> {
     None
 }

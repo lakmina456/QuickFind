@@ -5,7 +5,7 @@ use crate::platform::human_size;
 use crate::theme::{self, Pal};
 use crate::update::{Status, CURRENT};
 use crate::widgets;
-use eframe::egui::{self, pos2, vec2, Align2, CornerRadius, CursorIcon, Sense, Stroke, StrokeKind};
+use eframe::egui::{self, pos2, vec2, Align2, CornerRadius, CursorIcon, Sense, Stroke};
 use std::time::Instant;
 
 enum Action {
@@ -24,7 +24,7 @@ impl App {
         self.show_update = true;
     }
 
-    /// Small pill next to the caption buttons; only there while an update is on offer.
+    /// Small button next to the caption buttons; only there while an update is on offer.
     pub(super) fn update_badge(&mut self, ui: &mut egui::Ui, pal: &Pal) {
         let label = match self.updater.status() {
             Status::Available(r) if r.version != self.settings.skip_version => format!("Update {}", r.version),
@@ -37,18 +37,16 @@ impl App {
             _ => return,
         };
         ui.add_space(8.0);
-        let font = theme::semibold(12.5);
+        let font = theme::semibold(12.0);
         let galley = ui.painter().layout_no_wrap(label, font, pal.accent_ink);
-        let size = vec2(galley.size().x + 34.0, 26.0);
+        let size = vec2(galley.size().x + 20.0, 24.0);
         let (rect, resp) = ui.allocate_exact_size(size, Sense::click());
         let fill = if resp.hovered() { pal.accent_soft.gamma_multiply(1.25) } else { pal.accent_soft };
-        let r = CornerRadius::same(13);
+        let r = CornerRadius::same(6);
         ui.painter().rect_filled(rect, r, fill);
-        ui.painter().rect_stroke(rect, r, Stroke::new(1.0_f32, pal.accent.gamma_multiply(0.55)), StrokeKind::Inside);
-        ui.painter().circle_filled(pos2(rect.left() + 14.0, rect.center().y), 3.5, pal.accent);
         let name = galley.text().to_string();
-        ui.painter().galley(pos2(rect.left() + 24.0, rect.center().y - galley.size().y / 2.0), galley, pal.accent_ink);
-        crate::widgets::accessible(ui, &resp, rect, 13, egui::WidgetType::Button, &name, None);
+        ui.painter().galley(pos2(rect.left() + 10.0, rect.center().y - galley.size().y / 2.0), galley, pal.accent_ink);
+        crate::widgets::accessible(ui, &resp, rect, 6, egui::WidgetType::Button, &name, None);
         if resp.on_hover_text("A new version of QuickFind is available").on_hover_cursor(CursorIcon::PointingHand).clicked() {
             self.show_update = true;
         }

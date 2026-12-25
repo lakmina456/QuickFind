@@ -10,9 +10,12 @@ use std::time::Instant;
 
 impl App {
     pub(super) fn menus(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+        // The bar is as tall as its buttons, so the titles line up with the app name.
+        ui.spacing_mut().interact_size.y = 27.0;
         egui::menu::bar(ui, |ui| {
             ui.spacing_mut().button_padding = egui::vec2(9.0, 5.0);
             ui.menu_button("File", |ui| {
+                crate::widgets::menu_rows(ui);
                 if ui.button("Export\u{2026}").clicked() {
                     ui.close_menu();
                     self.export();
@@ -24,6 +27,7 @@ impl App {
                 }
             });
             ui.menu_button("Edit", |ui| {
+                crate::widgets::menu_rows(ui);
                 let undo = crate::undo::label();
                 if ui
                     .add_enabled(undo.is_some(), egui::Button::new(undo.unwrap_or_else(|| "Undo".into())).shortcut_text("Ctrl+Z"))
@@ -86,6 +90,7 @@ impl App {
                 }
             });
             ui.menu_button("View", |ui| {
+                crate::widgets::menu_rows(ui);
                 let mut ch = false;
                 ch |= toggle(ui, &mut self.settings.preview, "Preview pane", "");
                 if toggle(ui, &mut self.settings.dark, "Dark theme", "") {
@@ -97,6 +102,7 @@ impl App {
                     ch = true;
                 }
                 ui.menu_button(format!("Zoom ({:.0}%)", ctx.zoom_factor() * 100.0), |ui| {
+                    crate::widgets::menu_rows(ui);
                     if ui.add(egui::Button::new("Zoom in").shortcut_text("Ctrl++")).clicked() {
                         egui::gui_zoom::zoom_in(ctx);
                     }
@@ -119,6 +125,7 @@ impl App {
                 }
                 ui.separator();
                 ui.menu_button("Quick views", |ui| {
+                    crate::widgets::menu_rows(ui);
                     for (i, label) in
                         ["Biggest files", "Biggest folders", "Duplicate names", "Empty folders", "Changed today"].iter().enumerate()
                     {
@@ -130,6 +137,7 @@ impl App {
                 });
                 ui.separator();
                 ui.menu_button("Accent", |ui| {
+                    crate::widgets::menu_rows(ui);
                     for (id, label, _) in theme::ACCENTS.iter() {
                         if ui.radio(self.settings.accent == *id, *label).clicked() {
                             self.settings.accent = id.to_string();
@@ -153,6 +161,7 @@ impl App {
                 }
             });
             ui.menu_button("Search", |ui| {
+                crate::widgets::menu_rows(ui);
                 let mut ch = false;
                 ch |= toggle(ui, &mut self.opts.case, "Match case", "Ctrl+I");
                 ch |= toggle(ui, &mut self.opts.whole_word, "Match whole words", "Ctrl+B");
@@ -187,6 +196,7 @@ impl App {
                 self.focus_search = true;
             }
             ui.menu_button("History", |ui| {
+                crate::widgets::menu_rows(ui);
                 let mut picked = None;
                 if self.settings.history.effective() == crate::history::Mode::Off {
                     ui.label("History is turned off (Tools > Options > General)");
@@ -213,6 +223,7 @@ impl App {
                 }
             });
             ui.menu_button("Tools", |ui| {
+                crate::widgets::menu_rows(ui);
                 if ui.button("Options\u{2026}").clicked() {
                     self.show_options = true;
                     ui.close_menu();
@@ -241,6 +252,7 @@ impl App {
                 }
             });
             ui.menu_button("Help", |ui| {
+                crate::widgets::menu_rows(ui);
                 if ui.add(egui::Button::new("Search syntax").shortcut_text("F1")).clicked() {
                     self.show_help = true;
                     ui.close_menu();
@@ -285,20 +297,20 @@ impl App {
     }
 }
 
-/// A checkable menu entry. Returns true when it was flipped.
 /// A menu toggle that policy may lock: then it shows its value, greyed, with a note.
 fn managed_toggle(ui: &mut egui::Ui, v: &mut bool, label: &str, policy: &str) -> bool {
     if crate::policy::is_set(policy) {
-        let text = if *v { format!("\u{2714}  {label}") } else { format!("     {label}") };
-        ui.add_enabled(false, egui::Button::new(text)).on_disabled_hover_text(crate::policy::note(policy));
+        ui.add_enabled_ui(false, |ui| crate::widgets::check_item(ui, *v, label, ""))
+            .inner
+            .on_disabled_hover_text(crate::policy::note(policy));
         return false;
     }
     toggle(ui, v, label, "")
 }
 
+/// A checkable menu entry. Returns true when it was flipped.
 fn toggle(ui: &mut egui::Ui, v: &mut bool, label: &str, shortcut: &str) -> bool {
-    let text = if *v { format!("\u{2714}  {label}") } else { format!("     {label}") };
-    if ui.add(egui::Button::new(text).shortcut_text(shortcut)).clicked() {
+    if crate::widgets::check_item(ui, *v, label, shortcut).clicked() {
         *v = !*v;
         ui.close_menu();
         return true;

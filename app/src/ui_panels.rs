@@ -34,7 +34,7 @@ impl App {
             .default_width(460.0)
             .show(ctx, |ui| {
                 ui.set_max_width(460.0);
-                ui.label(RichText::new("Find any file or folder by name as you type.").size(16.0).strong());
+                ui.label(RichText::new("Find any file or folder by name as you type.").font(theme::semibold(16.0)));
                 ui.add_space(4.0);
                 let status = if indexed == 0 {
                     "QuickFind is reading your drives now. You can search straight away; results fill in as it goes.".to_string()
@@ -43,7 +43,7 @@ impl App {
                 };
                 ui.label(RichText::new(status).color(pal.dim));
                 ui.add_space(10.0);
-                ui.label(RichText::new("Try one of these").strong());
+                ui.label(RichText::new("Try one of these").font(theme::semibold(13.0)));
                 ui.horizontal_wrapped(|ui| {
                     for &(q, tip) in crate::help::EXAMPLES {
                         if ui.button(RichText::new(q).font(theme::mono(12.5))).on_hover_text(tip).clicked() {
@@ -52,10 +52,14 @@ impl App {
                     }
                 });
                 ui.add_space(10.0);
-                ui.label(RichText::new("Handy keys").strong());
-                let hotkey = if self.settings.hotkey { self.settings.hotkey_keys.as_str() } else { "off (turn it on in Options)" };
+                ui.label(RichText::new("Handy keys").font(theme::semibold(13.0)));
+                let hotkey = if self.settings.hotkey {
+                    format!("{} brings QuickFind up from anywhere", self.settings.hotkey_keys)
+                } else {
+                    "A hotkey can bring QuickFind up from anywhere; turn it on in Options".to_string()
+                };
                 for line in [
-                    format!("{hotkey}  brings QuickFind up from anywhere"),
+                    hotkey,
                     "Enter opens, Ctrl+Enter shows it in its folder, Ctrl+C copies the path".to_string(),
                     "Ctrl+D saves the search; Ctrl+1 to Ctrl+9 open saved searches".to_string(),
                     "F1 lists every search word and key".to_string(),
@@ -70,10 +74,10 @@ impl App {
                 );
                 ui.add_space(10.0);
                 ui.horizontal(|ui| {
-                    if ui.add(egui::Button::new(RichText::new("Start searching").strong()).fill(pal.accent_soft)).clicked() {
+                    if crate::widgets::primary(ui, &pal, "Start searching", None).clicked() {
                         close = true;
                     }
-                    if ui.button("Options\u{2026}").clicked() {
+                    if crate::widgets::action(ui, &pal, "Options\u{2026}", None).clicked() {
                         options = true;
                     }
                 });
@@ -115,6 +119,7 @@ impl App {
                         egui::TextEdit::singleline(&mut self.opt_find)
                             .hint_text("Search settings")
                             .desired_width(240.0)
+                            .margin(egui::Margin::symmetric(8, 6))
                             .id(egui::Id::new("options-find")),
                     );
                     if !self.opt_find.is_empty() && ui.small_button("Clear").clicked() {
@@ -125,7 +130,7 @@ impl App {
                     egui::Frame::new().fill(pal.accent_soft).corner_radius(6).inner_margin(egui::Margin::symmetric(10, 6)).show(ui, |ui| {
                         ui.set_width(ui.available_width());
                         ui.horizontal(|ui| {
-                            ui.label(RichText::new("\u{E72E}").font(theme::icons(12.0)).color(pal.accent_ink));
+                            ui.label(RichText::new(theme::icon("\u{E72E}")).font(theme::icons(12.0)).color(pal.accent_ink));
                             ui.label(RichText::new("Some settings are managed by your organization.").size(12.5).color(pal.accent_ink));
                             if ui.small_button("Reload").on_hover_text("Read the policy again").clicked() {
                                 crate::policy::reload();
@@ -143,34 +148,38 @@ impl App {
                         ui.vertical(|ui| {
                             ui.set_width(150.0);
                             for (i, (name, _)) in OPTION_PAGES.iter().enumerate() {
-                                ui.add_sized([150.0, 28.0], egui::SelectableLabel::new(self.opt_tab == i as u8, *name))
+                                super::side::nav_row(ui, &pal, "", name, "", Some(self.opt_tab == i as u8))
                                     .clicked()
                                     .then(|| self.opt_tab = i as u8);
                             }
                         });
-                        ui.separator();
+                        ui.add_space(14.0);
                     }
+                    let page = egui::Layout::top_down(egui::Align::Min);
                     egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-                        if find.is_empty() {
-                            self.options_page(ui, self.opt_tab as usize, pal, &mut f);
-                            return;
-                        }
-                        let hits: Vec<usize> = OPTION_PAGES
-                            .iter()
-                            .enumerate()
-                            .filter(|(_, (name, words))| name.to_lowercase().contains(&find) || words.contains(&find))
-                            .map(|(i, _)| i)
-                            .collect();
-                        if hits.is_empty() {
-                            ui.label(RichText::new("No setting matches that.").color(pal.dim));
-                        }
-                        for i in hits {
-                            ui.label(RichText::new(OPTION_PAGES[i].0).size(16.0).strong());
-                            ui.add_space(4.0);
-                            self.options_page(ui, i, pal, &mut f);
-                            ui.add_space(10.0);
-                            ui.separator();
-                        }
+                        ui.with_layout(page, |ui| {
+                            crate::widgets::form(ui, &pal);
+                            if find.is_empty() {
+                                self.options_page(ui, self.opt_tab as usize, pal, &mut f);
+                                return;
+                            }
+                            let hits: Vec<usize> = OPTION_PAGES
+                                .iter()
+                                .enumerate()
+                                .filter(|(_, (name, words))| name.to_lowercase().contains(&find) || words.contains(&find))
+                                .map(|(i, _)| i)
+                                .collect();
+                            if hits.is_empty() {
+                                ui.label(RichText::new("No setting matches that.").color(pal.dim));
+                            }
+                            for i in hits {
+                                ui.label(RichText::new(OPTION_PAGES[i].0).font(theme::semibold(16.0)));
+                                ui.add_space(4.0);
+                                self.options_page(ui, i, pal, &mut f);
+                                ui.add_space(10.0);
+                                ui.separator();
+                            }
+                        })
                     });
                 });
             });
@@ -199,7 +208,7 @@ impl App {
         };
         match page {
             0 => {
-                ui.label(RichText::new("Appearance").strong());
+                ui.label(RichText::new("Appearance").font(theme::semibold(13.0)));
                 ui.horizontal(|ui| {
                     let mut mode = if self.settings.follow_system { 2 } else { self.settings.dark as u8 };
                     let before = mode;
@@ -235,12 +244,12 @@ impl App {
                 f.changed |= ui.checkbox(&mut self.settings.preview, "Show preview pane").changed();
                 f.changed |= ui.checkbox(&mut self.status_bar, "Show status bar").changed();
                 ui.add_space(8.0);
-                ui.label(RichText::new("Window").strong());
+                ui.label(RichText::new("Window").font(theme::semibold(13.0)));
                 f.changed |=
                     ui.checkbox(&mut self.settings.background, "Closing the window minimizes it (the hotkey brings it back)").changed();
             }
             1 => {
-                ui.label(RichText::new("Search defaults").strong());
+                ui.label(RichText::new("Search defaults").font(theme::semibold(13.0)));
                 let o = &mut self.opts;
                 f.changed |= ui.checkbox(&mut o.case, "Match case").changed();
                 f.changed |= ui.checkbox(&mut o.whole_word, "Match whole words").changed();
@@ -248,11 +257,11 @@ impl App {
                 f.changed |= ui.checkbox(&mut o.diacritics, "Match accents").changed();
                 f.changed |= ui.checkbox(&mut o.regex, "Enable regex").changed();
                 ui.add_space(8.0);
-                ui.label(RichText::new("While typing").strong());
+                ui.label(RichText::new("While typing").font(theme::semibold(13.0)));
                 f.changed |= ui.checkbox(&mut self.settings.suggest, "Suggest earlier searches (Tab accepts)").changed();
                 f.changed |= ui.checkbox(&mut self.settings.content_search, "Also search inside files (slower)").changed();
                 ui.add_space(8.0);
-                ui.label(RichText::new("Read ahead of time").strong());
+                ui.label(RichText::new("Read ahead of time").font(theme::semibold(13.0)));
                 if crate::policy::content_search_off() {
                     note(ui, &crate::policy::note("DisableContentSearch"));
                 } else {
@@ -302,7 +311,7 @@ impl App {
                 }
             }
             2 => {
-                ui.label(RichText::new("Drives to index").strong());
+                ui.label(RichText::new("Drives to index").font(theme::semibold(13.0)));
                 let extra_locked = crate::policy::is_set("IncludeRemovable");
                 let r =
                     ui.add_enabled(!extra_locked, egui::Checkbox::new(&mut self.settings.include_extra, "Include USB and network drives"));
@@ -328,7 +337,7 @@ impl App {
                     }
                 }
                 ui.add_space(8.0);
-                ui.label(RichText::new("Excluded folders").strong());
+                ui.label(RichText::new("Excluded folders").font(theme::semibold(13.0)));
                 note(ui, "One per line: a folder name such as node_modules, or a full path.");
                 let forced = crate::policy::exclude_folders();
                 if !forced.is_empty() {
@@ -350,7 +359,7 @@ impl App {
             }
             3 => {
                 let c = &mut self.columns;
-                ui.label(RichText::new("Show columns").strong());
+                ui.label(RichText::new("Show columns").font(theme::semibold(13.0)));
                 f.changed |= ui.checkbox(&mut c.path, "Path").changed();
                 f.changed |= ui.checkbox(&mut c.size, "Size").changed();
                 f.changed |= ui.checkbox(&mut c.extension, "Extension").changed();
@@ -359,10 +368,10 @@ impl App {
                 f.changed |= ui.checkbox(&mut c.attributes, "Attributes").changed();
             }
             4 => {
-                ui.label(RichText::new("Global hotkey").strong());
+                ui.label(RichText::new("Global hotkey").font(theme::semibold(13.0)));
                 f.changed |= self.hotkey_options(ui, pal);
                 ui.add_space(8.0);
-                ui.label(RichText::new("Keys in the window").strong());
+                ui.label(RichText::new("Keys in the window").font(theme::semibold(13.0)));
                 egui::Grid::new("shortcut-list").num_columns(2).spacing([16.0, 4.0]).striped(true).show(ui, |ui| {
                     for (keys, what) in SHORTCUTS {
                         ui.label(RichText::new(*keys).monospace());
@@ -372,10 +381,10 @@ impl App {
                 });
             }
             5 => {
-                ui.label(RichText::new("Search history").strong());
+                ui.label(RichText::new("Search history").font(theme::semibold(13.0)));
                 f.changed |= self.history_options(ui, pal);
                 ui.add_space(8.0);
-                ui.label(RichText::new("What stays on this PC").strong());
+                ui.label(RichText::new("What stays on this PC").font(theme::semibold(13.0)));
                 note(
                     ui,
                     "The index, your settings, saved searches and history are kept in your profile on this PC. \
@@ -387,7 +396,7 @@ impl App {
                     }
                 }
                 ui.add_space(8.0);
-                ui.label(RichText::new("Help improve QuickFind").strong());
+                ui.label(RichText::new("Help improve QuickFind").font(theme::semibold(13.0)));
                 let can = crate::telemetry::available();
                 ui.add_enabled_ui(can, |ui| {
                     let a = ui.checkbox(&mut self.settings.telemetry, "Send a daily count of how features are used");
@@ -412,7 +421,7 @@ impl App {
                 });
             }
             6 => {
-                ui.label(RichText::new("Updates").strong());
+                ui.label(RichText::new("Updates").font(theme::semibold(13.0)));
                 let updates_off = crate::policy::is_set("DisableUpdates");
                 ui.horizontal(|ui| {
                     let r = ui.add_enabled_ui(!updates_off, |ui| {
@@ -437,11 +446,11 @@ impl App {
                 );
             }
             _ => {
-                ui.label(RichText::new("Date format").strong());
+                ui.label(RichText::new("Date format").font(theme::semibold(13.0)));
                 note(ui, "A pattern such as %Y-%m-%d %H:%M. Leave it empty to follow the Windows regional format.");
                 f.changed |= ui.add(egui::TextEdit::singleline(&mut self.settings.date_format).desired_width(220.0)).changed();
                 ui.add_space(8.0);
-                ui.label(RichText::new("Custom actions").strong());
+                ui.label(RichText::new("Custom actions").font(theme::semibold(13.0)));
                 if crate::policy::is_set("DisableCustomActions") {
                     note(ui, &crate::policy::note("DisableCustomActions"));
                 } else {
@@ -474,7 +483,7 @@ impl App {
                     }
                 }
                 ui.add_space(8.0);
-                ui.label(RichText::new("Copy settings to another PC").strong());
+                ui.label(RichText::new("Copy settings to another PC").font(theme::semibold(13.0)));
                 note(ui, "Exports everything on these pages to a text file that QuickFind on another PC can import.");
                 ui.horizontal(|ui| {
                     if ui.button("Export settings\u{2026}").clicked() {

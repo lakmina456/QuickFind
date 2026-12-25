@@ -56,6 +56,7 @@ pub fn menu(
     let mut open = None;
     let mut note = None;
     ui.menu_button("Bookmarks", |ui| {
+        crate::widgets::menu_rows(ui);
         let can_add = !query.trim().is_empty() || filter != 0;
         if ui.add_enabled(can_add, egui::Button::new("Add to Bookmarks").shortcut_text("Ctrl+D")).clicked() {
             add(list, query, filter, filter_name);

@@ -65,7 +65,7 @@ pub const ACCENTS: [Accent; 5] = [
             (c(0x6D, 0x28, 0xD9), c(0xA0, 0x8F, 0xD4)),
             (c(0x7C, 0x3A, 0xED), c(0x9B, 0x8A, 0xE8)),
             (c(0x5B, 0x21, 0xB6), c(0xC4, 0xB5, 0xFD)),
-            (c(0xED, 0xE9, 0xFE), c(0x2E, 0x1F, 0x4D)),
+            (c(0xED, 0xE9, 0xFE), c(0x3A, 0x33, 0x54)),
             (c(0xFF, 0xFF, 0xFF), c(0x12, 0x0A, 0x28)),
         ],
     ),
@@ -101,43 +101,43 @@ pub fn pal(dark: bool, accent_id: &str) -> Pal {
     if dark {
         Pal {
             dark,
-            bg: c(0x0B, 0x0F, 0x17),
-            panel: c(0x12, 0x18, 0x26),
-            panel2: c(0x17, 0x1F, 0x30),
-            raised: c(0x17, 0x1F, 0x30),
-            text: c(0xE8, 0xED, 0xF7),
-            dim: c(0x98, 0xA4, 0xBA),
+            bg: c(0x17, 0x18, 0x1A),
+            panel: c(0x1D, 0x1E, 0x21),
+            panel2: c(0x26, 0x27, 0x2B),
+            raised: c(0x26, 0x27, 0x2B),
+            text: c(0xEC, 0xED, 0xEE),
+            dim: c(0xA0, 0xA2, 0xA8),
             accent: pick(a.2[0]),
             accent_fill: pick(a.2[1]),
             accent_soft: soft,
             accent_ink: pick(a.2[2]),
             on_accent: pick(a.2[4]),
-            sel: if blue { c(0x19, 0x28, 0x4A) } else { soft },
-            hover: c(0x16, 0x1F, 0x33),
-            line: c(0x24, 0x2E, 0x44),
-            line2: c(0x1D, 0x26, 0x39),
-            hl: c(0x5C, 0x48, 0x12),
+            sel: if blue { c(0x28, 0x35, 0x50) } else { soft },
+            hover: c(0x27, 0x28, 0x2C),
+            line: c(0x38, 0x3A, 0x3F),
+            line2: c(0x2E, 0x30, 0x34),
+            hl: c(0x54, 0x46, 0x1C),
             hl_ink: c(0xFF, 0xE9, 0xA8),
             danger: c(0xC4, 0x2B, 0x1C),
         }
     } else {
         Pal {
             dark,
-            bg: c(0xEF, 0xF2, 0xF7),
+            bg: c(0xF5, 0xF5, 0xF6),
             panel: c(0xFF, 0xFF, 0xFF),
-            panel2: c(0xF6, 0xF8, 0xFC),
-            raised: c(0xF6, 0xF8, 0xFC),
-            text: c(0x0F, 0x1B, 0x2D),
-            dim: c(0x56, 0x63, 0x7A),
+            panel2: c(0xF7, 0xF7, 0xF8),
+            raised: c(0xF7, 0xF7, 0xF8),
+            text: c(0x1A, 0x1B, 0x1E),
+            dim: c(0x5F, 0x61, 0x68),
             accent: pick(a.2[0]),
             accent_fill: pick(a.2[1]),
             accent_soft: soft,
             accent_ink: pick(a.2[2]),
             on_accent: pick(a.2[4]),
             sel: if blue { c(0xE6, 0xEE, 0xFF) } else { soft },
-            hover: c(0xF2, 0xF5, 0xFA),
-            line: c(0xDA, 0xE1, 0xEC),
-            line2: c(0xE7, 0xEC, 0xF4),
+            hover: c(0xF1, 0xF1, 0xF3),
+            line: c(0xD9, 0xDA, 0xDE),
+            line2: c(0xE8, 0xE8, 0xEB),
             hl: c(0xFF, 0xE7, 0xA0),
             hl_ink: c(0x3B, 0x2A, 0x00),
             danger: c(0xC4, 0x2B, 0x1C),
@@ -156,9 +156,12 @@ pub fn apply(ctx: &egui::Context, dark: bool, accent_id: &str) {
     v.selection.bg_fill = p.accent_soft;
     v.selection.stroke = Stroke::new(1.0_f32, p.accent);
     v.hyperlink_color = p.accent;
-    v.window_corner_radius = CornerRadius::same(14);
-    v.menu_corner_radius = CornerRadius::same(10);
-    let r = CornerRadius::same(9);
+    v.window_corner_radius = CornerRadius::same(10);
+    v.menu_corner_radius = CornerRadius::same(8);
+    let shade = Color32::from_black_alpha(if dark { 110 } else { 38 });
+    v.window_shadow = egui::Shadow { offset: [0, 10], blur: 32, spread: 0, color: shade };
+    v.popup_shadow = egui::Shadow { offset: [0, 4], blur: 16, spread: 0, color: shade };
+    let r = CornerRadius::same(4);
     let w = &mut v.widgets;
     for s in [&mut w.noninteractive, &mut w.inactive, &mut w.hovered, &mut w.active, &mut w.open] {
         s.corner_radius = r;
@@ -166,7 +169,7 @@ pub fn apply(ctx: &egui::Context, dark: bool, accent_id: &str) {
     }
     w.noninteractive.bg_stroke = Stroke::new(1.0_f32, p.line);
     w.inactive.weak_bg_fill = p.panel2;
-    w.inactive.bg_fill = p.panel2;
+    w.inactive.bg_fill = p.line;
     w.inactive.bg_stroke = Stroke::new(1.0_f32, p.line);
     w.hovered.weak_bg_fill = p.hover;
     w.hovered.bg_fill = p.hover;
@@ -176,6 +179,8 @@ pub fn apply(ctx: &egui::Context, dark: bool, accent_id: &str) {
     w.open.weak_bg_fill = p.hover;
     w.open.bg_fill = p.hover;
     ctx.set_visuals(v);
+    // The scroll handle takes the quiet widget colours, not the text colour.
+    ctx.all_styles_mut(|s| s.spacing.scroll.foreground_color = false);
     ctx.data_mut(|d| d.insert_temp(egui::Id::new("quickfind-pal"), p));
 }
 
@@ -183,18 +188,45 @@ pub fn get(ctx: &egui::Context) -> Pal {
     ctx.data(|d| d.get_temp(egui::Id::new("quickfind-pal"))).unwrap_or_else(|| pal(false, "blue"))
 }
 
-// ---- fonts (Instrument Sans in four weights, JetBrains Mono, Segoe MDL2 icons) ----
+// ---- fonts (Segoe UI on Windows, Instrument Sans elsewhere; JetBrains Mono; Segoe icons) ----
 
-pub const MEDIUM: &str = "is-medium";
 pub const SEMIBOLD: &str = "is-semibold";
 pub const BOLD: &str = "is-bold";
 pub const ICONS: &str = "mdl2";
 
+/// Set once at start-up when neither Segoe icon font is on this computer (Linux, macOS).
+pub static NO_SEGOE_ICONS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// The character to draw for a Segoe icon code: the code itself, or its nearest match in the icon
+/// fonts bundled with egui.
+pub fn icon(code: &'static str) -> &'static str {
+    if !NO_SEGOE_ICONS.load(std::sync::atomic::Ordering::Relaxed) {
+        return code;
+    }
+    match code {
+        "\u{E706}" => "\u{2600}",              // light theme
+        "\u{E708}" => "\u{1F319}",             // dark theme
+        "\u{E70D}" => "\u{23F7}",              // chevron down
+        "\u{E710}" => "\u{2795}",              // add
+        "\u{E711}" | "\u{E8BB}" => "\u{2716}", // clear, close
+        "\u{E713}" => "\u{2699}",              // settings
+        "\u{E721}" => "\u{1F50D}",             // search
+        "\u{E72E}" => "\u{1F512}",             // lock
+        "\u{E734}" => "\u{2606}",              // star
+        "\u{E735}" => "\u{2605}",              // filled star
+        "\u{E7F4}" => "\u{1F5A5}",             // computer
+        "\u{E8FD}" => "\u{2630}",              // list
+        "\u{E90D}" => "\u{25E8}",              // right pane
+        "\u{E921}" => "\u{1F5D5}",             // minimize
+        "\u{E922}" => "\u{1F5D6}",             // maximize
+        "\u{E923}" => "\u{1F5D7}",             // restore
+        "\u{EDA2}" => "\u{1F5B4}",             // drive
+        other => other,
+    }
+}
+
 pub fn regular(size: f32) -> FontId {
     FontId::new(size, FontFamily::Proportional)
-}
-pub fn medium(size: f32) -> FontId {
-    FontId::new(size, FontFamily::Name(MEDIUM.into()))
 }
 pub fn semibold(size: f32) -> FontId {
     FontId::new(size, FontFamily::Name(SEMIBOLD.into()))

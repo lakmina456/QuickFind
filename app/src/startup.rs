@@ -9,14 +9,15 @@ use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::Duration;
 
-/// Instrument Sans (4 weights), JetBrains Mono and the Segoe MDL2 icon font, plus colours.
+/// The interface font, JetBrains Mono and the Segoe icon font, plus colours.
+/// Windows uses Segoe UI: its digits share one width, so sizes and dates line up in columns.
+/// Elsewhere the bundled Instrument Sans is used.
 pub fn setup_style(ctx: &egui::Context, dark: bool, accent: &str) {
     let mut fonts = egui::FontDefinitions::default();
     let mut add = |name: &str, bytes: &'static [u8]| {
         fonts.font_data.insert(name.into(), Arc::new(FontData::from_static(bytes)));
     };
     add("is-regular", include_bytes!("../assets/fonts/InstrumentSans-Regular.ttf"));
-    add("is-medium", include_bytes!("../assets/fonts/InstrumentSans-Medium.ttf"));
     add("is-semibold", include_bytes!("../assets/fonts/InstrumentSans-SemiBold.ttf"));
     add("is-bold", include_bytes!("../assets/fonts/InstrumentSans-Bold.ttf"));
     add("jbmono", include_bytes!("../assets/fonts/JetBrainsMono-Regular.ttf"));
@@ -29,7 +30,18 @@ pub fn setup_style(ctx: &egui::Context, dark: bool, accent: &str) {
             fallback.push(name.into());
         }
     }
-    let has_icons = match std::fs::read(windir.join("segmdl2.ttf")) {
+    let mut system = |name: &'static str, file: &str, bundled: &'static str| match std::fs::read(windir.join(file)) {
+        Ok(bytes) => {
+            fonts.font_data.insert(name.into(), Arc::new(FontData::from_owned(bytes)));
+            name
+        }
+        Err(_) => bundled,
+    };
+    let regular = if fallback.iter().any(|f| f == "segoeui") { "segoeui" } else { "is-regular" };
+    let semibold = system("segoeui-semibold", "seguisb.ttf", "is-semibold");
+    let bold = system("segoeui-bold", "segoeuib.ttf", "is-bold");
+    // Windows 11 has the newer Fluent icons under the same codes; Windows 10 has MDL2.
+    let has_icons = match std::fs::read(windir.join("SegoeIcons.ttf")).or_else(|_| std::fs::read(windir.join("segmdl2.ttf"))) {
         Ok(bytes) => {
             fonts.font_data.insert("mdl2".into(), Arc::new(FontData::from_owned(bytes)));
             true
@@ -41,23 +53,27 @@ pub fn setup_style(ctx: &egui::Context, dark: bool, accent: &str) {
         v.extend(fallback.iter().cloned());
         v
     };
-    fonts.families.insert(FontFamily::Proportional, family("is-regular"));
-    fonts.families.insert(FontFamily::Name(crate::theme::MEDIUM.into()), family("is-medium"));
-    fonts.families.insert(FontFamily::Name(crate::theme::SEMIBOLD.into()), family("is-semibold"));
-    fonts.families.insert(FontFamily::Name(crate::theme::BOLD.into()), family("is-bold"));
+    fonts.families.insert(FontFamily::Proportional, family(regular));
+    fonts.families.insert(FontFamily::Name(crate::theme::SEMIBOLD.into()), family(semibold));
+    fonts.families.insert(FontFamily::Name(crate::theme::BOLD.into()), family(bold));
     fonts.families.insert(FontFamily::Monospace, family("jbmono"));
-    let mut icon_family = if has_icons { vec!["mdl2".to_string()] } else { Vec::new() };
+    crate::theme::NO_SEGOE_ICONS.store(!has_icons, std::sync::atomic::Ordering::Relaxed);
+    let bundled = ["emoji-icon-font", "NotoEmoji-Regular", "Hack"].map(String::from);
+    let mut icon_family = if has_icons { vec!["mdl2".to_string()] } else { bundled.to_vec() };
     icon_family.extend(fallback.iter().cloned());
     fonts.families.insert(FontFamily::Name(crate::theme::ICONS.into()), icon_family);
     ctx.set_fonts(fonts);
     crate::theme::apply(ctx, dark, accent);
     ctx.style_mut(|s| {
-        s.text_styles.insert(egui::TextStyle::Body, egui::FontId::proportional(14.0));
-        s.text_styles.insert(egui::TextStyle::Button, egui::FontId::proportional(13.5));
+        s.text_styles.insert(egui::TextStyle::Body, egui::FontId::proportional(13.0));
+        s.text_styles.insert(egui::TextStyle::Button, egui::FontId::proportional(13.0));
         s.text_styles.insert(egui::TextStyle::Small, egui::FontId::proportional(12.0));
         s.text_styles.insert(egui::TextStyle::Monospace, egui::FontId::monospace(12.0));
         s.spacing.item_spacing = egui::vec2(6.0, 4.0);
+        s.text_styles.insert(egui::TextStyle::Heading, egui::FontId::new(14.0, FontFamily::Name(crate::theme::SEMIBOLD.into())));
         s.spacing.button_padding = egui::vec2(10.0, 5.0);
+        s.spacing.window_margin = egui::Margin::symmetric(18, 14);
+        s.spacing.menu_margin = egui::Margin::same(6);
         s.interaction.selectable_labels = false;
     });
 }
@@ -80,7 +96,7 @@ fn index_thread(index: Arc<RwLock<Index>>, progress: Arc<Progress>, ctx: egui::C
             l.epoch = live.epoch + 1;
             *live = l;
             drop(live);
-            *MODE.lock() = "showing the saved list while drives are checked";
+            *MODE.lock() = "shows the saved list while drives are checked";
             ctx.request_repaint();
             if screenshot {
                 return;

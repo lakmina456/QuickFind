@@ -72,6 +72,13 @@ pub struct TableView<'a> {
     pub layout_gen: u64,
 }
 
+/// Width of a date and time column.
+const DATE_W: f32 = 168.0;
+/// Space before the first column, in line with the search box.
+const INDENT: f32 = 15.0;
+/// How far the selection band stays from the table's edges.
+const ROW_INSET: f32 = 6.0;
+
 struct Col {
     key: SortKey,
     title: &'static str,
@@ -82,36 +89,52 @@ struct Col {
 
 impl<'a> TableView<'a> {
     pub fn show(&self, ui: &mut egui::Ui, actions: &mut Vec<RowAction>) {
-        let c = self.columns;
-        let fixed = 24.0
-            + if c.size { 100.0 } else { 0.0 }
-            + if c.extension { 64.0 } else { 0.0 }
-            + if c.modified { 152.0 } else { 0.0 }
-            + if c.created { 152.0 } else { 0.0 }
-            + if c.attributes { 64.0 } else { 0.0 };
-        let flex = (ui.available_width() - fixed - 152.0).max(420.0);
-        // Name gets what its longest visible names need, between a quarter and 55% of the free width.
-        let (name_w, loc_w) = if c.path {
-            let w = self.fit_name_width(ui).clamp(flex * 0.25, flex * 0.55);
-            (w, flex - w)
-        } else {
-            (flex, 0.0)
+        let mut c = self.columns;
+        let room = ui.available_width();
+        let widths = |c: &Columns| {
+            [(c.size, 96.0), (c.extension, 64.0), (c.modified, DATE_W), (c.created, DATE_W), (c.attributes, 64.0)]
+                .iter()
+                .map(|&(on, w)| if on { w } else { 0.0 })
+                .sum::<f32>()
         };
+        // Names come first: a narrow table leaves columns out, from the right, rather than
+        // cutting them in half. The inspector still shows the values.
+        const NAME_MIN: f32 = 200.0;
+        if room - widths(&c) < NAME_MIN {
+            c.attributes = false;
+        }
+        if room - widths(&c) < NAME_MIN {
+            c.created = false;
+        }
+        if room - widths(&c) < NAME_MIN {
+            c.modified = false;
+        }
+        let flex = (room - widths(&c)).max(NAME_MIN);
+        c.path &= flex >= 300.0;
+        // A steady split, so columns do not jump while typing; "fit columns" measures the names.
+        let name_w = if !c.path {
+            flex
+        } else if self.layout_gen == 0 {
+            (flex * 0.55).min(520.0)
+        } else {
+            self.fit_name_width(ui).clamp(flex * 0.25, flex * 0.7)
+        };
+        let loc_w = flex - name_w;
         let mut cols = vec![Col { key: SortKey::Name, title: "Name", width: name_w, min: 120.0, right: false }];
         if c.path {
             cols.push(Col { key: SortKey::Path, title: "Location", width: loc_w, min: 100.0, right: false });
         }
         if c.size {
-            cols.push(Col { key: SortKey::Size, title: "Size", width: 100.0, min: 88.0, right: true });
+            cols.push(Col { key: SortKey::Size, title: "Size", width: 96.0, min: 84.0, right: true });
         }
         if c.extension {
             cols.push(Col { key: SortKey::Extension, title: "Ext", width: 64.0, min: 56.0, right: false });
         }
         if c.modified {
-            cols.push(Col { key: SortKey::Modified, title: "Modified", width: 152.0, min: 140.0, right: false });
+            cols.push(Col { key: SortKey::Modified, title: "Modified", width: DATE_W, min: 140.0, right: false });
         }
         if c.created {
-            cols.push(Col { key: SortKey::Created, title: "Created", width: 152.0, min: 140.0, right: false });
+            cols.push(Col { key: SortKey::Created, title: "Created", width: DATE_W, min: 140.0, right: false });
         }
         if c.attributes {
             cols.push(Col { key: SortKey::Attributes, title: "Attr", width: 64.0, min: 56.0, right: false });
@@ -119,6 +142,12 @@ impl<'a> TableView<'a> {
         let n_cols = cols.len();
         ui.spacing_mut().item_spacing = Vec2::ZERO;
         let table_x = ui.max_rect().x_range();
+        let room_id = egui::Id::new("results-room");
+        let refit = ui.data_mut(|d| std::mem::replace(d.get_temp_mut_or(room_id, room), room) != room);
+        // No column rules at rest; one shows while the pointer is on a column edge to drag it.
+        ui.visuals_mut().widgets.noninteractive.bg_stroke = Stroke::NONE;
+        // paint_row_bg draws the hover band.
+        ui.visuals_mut().widgets.hovered.bg_fill = Color32::TRANSPARENT;
         let mut table = TableBuilder::new(ui)
             .striped(false)
             .resizable(true)
@@ -131,18 +160,19 @@ impl<'a> TableView<'a> {
             let spec = if i + 1 == n_cols { Column::remainder().at_least(col.min) } else { Column::initial(col.width).at_least(col.min) };
             table = table.column(spec.clip(true));
         }
+        // Fit the columns again when the room for them changes (window size, inspector).
+        if refit {
+            table.reset();
+        }
         if let Some(r) = self.scroll_to {
             table = table.scroll_to_row(r, None);
         }
         let pal = self.pal;
         table
-            .header(42.0, |mut header| {
+            .header(32.0, |mut header| {
                 for (i, col) in cols.iter().enumerate() {
                     header.col(|ui| {
                         let rect = ui.max_rect();
-                        let radius =
-                            CornerRadius { nw: if i == 0 { 15 } else { 0 }, ne: if i + 1 == n_cols { 15 } else { 0 }, sw: 0, se: 0 };
-                        ui.painter().rect_filled(rect, radius, pal.panel2);
                         let resp = ui.interact(rect, ui.id().with(col.title), Sense::click());
                         let sorted_name = match (col.key == self.sort, self.ascending) {
                             (true, true) => format!("{}, sorted ascending", col.title),
@@ -150,22 +180,29 @@ impl<'a> TableView<'a> {
                             _ => format!("Sort by {}", col.title),
                         };
                         crate::widgets::accessible(ui, &resp, rect.shrink(2.0), 4.0, egui::WidgetType::Button, &sorted_name, None);
-                        ui.painter().hline(rect.x_range(), rect.bottom() - 0.5, Stroke::new(1.0_f32, pal.line));
+                        ui.painter().hline(rect.x_range(), rect.bottom() - 0.5, Stroke::new(1.0_f32, pal.line2));
                         let sorted = col.key == self.sort;
                         let color = if resp.hovered() || sorted { pal.text } else { pal.dim };
                         let layout = if col.right { Layout::right_to_left(Align::Center) } else { Layout::left_to_right(Align::Center) };
                         ui.with_layout(layout, |ui| {
-                            ui.add_space(if col.right { 18.0 } else { 14.0 });
-                            ui.label(RichText::new(col.title).font(theme::semibold(12.5)).color(color));
+                            ui.add_space(if col.right {
+                                16.0
+                            } else if i == 0 {
+                                INDENT
+                            } else {
+                                12.0
+                            });
+                            let font = if sorted { theme::semibold(12.0) } else { theme::regular(12.0) };
+                            ui.label(RichText::new(col.title).font(font).color(color));
                             if sorted {
                                 ui.add_space(6.0);
-                                let (r, _) = ui.allocate_exact_size(Vec2::new(8.0, 5.0), Sense::hover());
+                                let (r, _) = ui.allocate_exact_size(Vec2::new(7.0, 4.0), Sense::hover());
                                 let pts = if self.ascending {
                                     vec![r.left_bottom(), r.right_bottom(), egui::pos2(r.center().x, r.top())]
                                 } else {
                                     vec![r.left_top(), r.right_top(), egui::pos2(r.center().x, r.bottom())]
                                 };
-                                ui.painter().add(Shape::convex_polygon(pts, pal.accent, Stroke::NONE));
+                                ui.painter().add(Shape::convex_polygon(pts, pal.dim, Stroke::NONE));
                             }
                         });
                         if resp.double_clicked() && matches!(col.key, SortKey::Name | SortKey::Path) {
@@ -195,7 +232,7 @@ impl<'a> TableView<'a> {
                         egui::WidgetInfo::selected(egui::WidgetType::SelectableLabel, true, selected, name)
                     });
                     if resp.has_focus() {
-                        let band = resp.rect.shrink2(Vec2::new(4.0, 1.0));
+                        let band = resp.rect.shrink2(Vec2::new(ROW_INSET, 0.0));
                         ui_focus(&resp, band, self.pal.accent);
                     }
                     if resp.drag_started_by(egui::PointerButton::Primary) {
@@ -213,7 +250,7 @@ impl<'a> TableView<'a> {
             });
     }
 
-    /// Rounded selection / hover band across the row, with a 4px side margin.
+    /// Rounded selection / hover band across the row, inset at both ends.
     fn paint_row_bg(&self, ui: &mut egui::Ui, i: usize, n: usize, selected: bool, table_x: egui::Rangef) {
         let r = ui.max_rect();
         let hovered = ui.input(|inp| inp.pointer.hover_pos().is_some_and(|p| r.y_range().contains(p.y) && table_x.contains(p.x)));
@@ -223,17 +260,17 @@ impl<'a> TableView<'a> {
         let first = i == 0;
         let last = i + 1 == n;
         let radius = CornerRadius {
-            nw: if first { 8 } else { 0 },
-            sw: if first { 8 } else { 0 },
-            ne: if last { 8 } else { 0 },
-            se: if last { 8 } else { 0 },
+            nw: if first { 6 } else { 0 },
+            sw: if first { 6 } else { 0 },
+            ne: if last { 6 } else { 0 },
+            se: if last { 6 } else { 0 },
         };
-        let mut band = r.shrink2(Vec2::new(0.0, 1.0));
+        let mut band = r.shrink2(Vec2::new(0.0, 0.5));
         if first {
-            band.min.x += 4.0;
+            band.min.x += ROW_INSET;
         }
         if last {
-            band.max.x -= 4.0;
+            band.max.x -= ROW_INSET;
         }
         let fill = if selected { self.pal.sel } else { self.pal.hover };
         ui.painter().rect_filled(band, radius, fill);
@@ -243,7 +280,7 @@ impl<'a> TableView<'a> {
         let pal = self.pal;
         match col.key {
             SortKey::Name => {
-                ui.add_space(14.0);
+                ui.add_space(INDENT);
                 draw_icon(ui, e, self.index.extension(e), &pal, self.icons);
                 ui.add_space(10.0);
                 let job = name_job(self.index.name(e), self.terms, theme::regular(13.0), &pal);
@@ -253,7 +290,7 @@ impl<'a> TableView<'a> {
                 ui.add_space(12.0);
                 // Long folders lose their middle, so the drive and the nearest folders stay readable.
                 let full = self.index.dir_path(e);
-                let font = theme::mono(12.0);
+                let font = theme::regular(12.5);
                 let avail = (ui.available_width() - 8.0).max(24.0);
                 let short = ui.fonts(|f| middle_ellipsis(full, avail, |t| f.layout_no_wrap(t.to_string(), font.clone(), pal.dim).size().x));
                 let cut = short != full;
@@ -264,10 +301,10 @@ impl<'a> TableView<'a> {
             }
             key => {
                 let (text, font) = match key {
-                    SortKey::Size => (size_text(e.size, e.is_dir()), theme::regular(12.0)),
-                    SortKey::Extension => (self.index.extension(e).to_lowercase(), theme::regular(13.0)),
-                    SortKey::Modified => (format_filetime(e.mtime()), theme::regular(12.0)),
-                    SortKey::Created => (format_filetime(e.ctime()), theme::regular(12.0)),
+                    SortKey::Size => (size_text(e.size, e.is_dir()), theme::regular(12.5)),
+                    SortKey::Extension => (self.index.extension(e).to_lowercase(), theme::regular(12.5)),
+                    SortKey::Modified => (format_filetime(e.mtime()), theme::regular(12.5)),
+                    SortKey::Created => (format_filetime(e.ctime()), theme::regular(12.5)),
                     _ => (attrib_text(e.attrs), theme::mono(12.0)),
                 };
                 let layout = if col.right { Layout::right_to_left(Align::Center) } else { Layout::left_to_right(Align::Center) };
@@ -292,7 +329,7 @@ impl TableView<'_> {
                 .map(|e| f.layout_no_wrap(self.index.name(e).to_string(), font.clone(), Color32::WHITE).size().x)
                 .fold(0.0_f32, f32::max)
         });
-        14.0 + 20.0 + 10.0 + widest + 18.0
+        INDENT + 16.0 + 10.0 + widest + 18.0
     }
 }
 
@@ -345,9 +382,11 @@ pub fn middle_ellipsis(path: &str, max_w: f32, width: impl Fn(&str) -> f32) -> S
 }
 
 fn context_menu(ui: &mut egui::Ui, id: u32, actions: &mut Vec<RowAction>) {
+    crate::widgets::menu_rows(ui);
+    ui.set_min_width(230.0);
     let mut item = |ui: &mut egui::Ui, label: &str, shortcut: &str, strong: bool, act: RowAction| {
         let text = if strong { RichText::new(label).strong() } else { RichText::new(label) };
-        if ui.add(egui::Button::new(text).shortcut_text(shortcut).frame(false).min_size(Vec2::new(220.0, 24.0))).clicked() {
+        if ui.add(egui::Button::new(text).shortcut_text(shortcut)).clicked() {
             actions.push(act);
             ui.close_menu();
         }
@@ -459,7 +498,7 @@ pub fn draw_icon(ui: &mut egui::Ui, e: &Entry, ext: &str, pal: &Pal, icons: &std
 
 /// Focus ring for a result row, drawn on the row's own layer.
 fn ui_focus(resp: &egui::Response, band: egui::Rect, accent: egui::Color32) {
-    resp.ctx.layer_painter(resp.layer_id).rect_stroke(band, 8.0, Stroke::new(2.0_f32, accent), egui::StrokeKind::Inside);
+    resp.ctx.layer_painter(resp.layer_id).rect_stroke(band, 6.0, Stroke::new(2.0_f32, accent), egui::StrokeKind::Inside);
 }
 
 #[cfg(test)]

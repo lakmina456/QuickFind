@@ -68,40 +68,39 @@ impl App {
         let pal = theme::get(ui.ctx());
         let Some(p) = &self.preview else {
             ui.vertical_centered(|ui| {
-                ui.add_space(ui.available_height() * 0.38);
-                ui.label(RichText::new("\u{E8A9}").font(theme::icons(28.0)).color(pal.dim));
-                ui.add_space(12.0);
-                ui.label(RichText::new("Nothing selected").font(theme::semibold(15.0)).color(pal.text));
-                ui.add_space(6.0);
-                ui.add_sized(
-                    vec2(240.0, 40.0),
-                    egui::Label::new(
-                        RichText::new("Pick a result to see its preview, size, and location.").font(theme::regular(12.5)).color(pal.dim),
-                    )
-                    .wrap(),
-                );
+                ui.add_space(ui.available_height() * 0.4 - 60.0);
+                ui.label(RichText::new("Nothing selected").font(theme::semibold(14.0)).color(pal.text));
+                ui.add_space(4.0);
+                widgets::note(ui, &pal, "Pick a result to see its preview, size, and location.", 12.5, 220.0);
             });
             return;
         };
         let path = p.path.clone();
         let mut copied = false;
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-            ui.add(egui::Label::new(RichText::new(&p.name).font(theme::semibold(18.0)).color(pal.text)).wrap());
-            ui.add_space(8.0);
-            egui::Frame::new().fill(pal.accent_soft).corner_radius(99).inner_margin(Margin::symmetric(10, 3)).show(ui, |ui| {
-                ui.label(RichText::new(&p.kind_label).font(theme::semibold(11.0)).color(pal.accent_ink));
+            ui.horizontal_top(|ui| {
+                let key = match std::path::Path::new(&p.name).extension() {
+                    _ if p.kind_label == "Folder" => "<dir>".to_string(),
+                    ext => ext.map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default(),
+                };
+                if let Some(t) = self.icons.borrow_mut().large(ui.ctx(), &key) {
+                    ui.add(egui::Image::new((t.id(), vec2(32.0, 32.0))));
+                    ui.add_space(6.0);
+                }
+                ui.vertical(|ui| {
+                    ui.spacing_mut().item_spacing.y = 1.0;
+                    ui.add(egui::Label::new(RichText::new(&p.name).font(theme::semibold(14.0)).color(pal.text)).wrap());
+                    ui.label(RichText::new(&p.kind_label).font(theme::regular(12.0)).color(pal.dim));
+                });
             });
-            ui.add_space(12.0);
+            ui.add_space(14.0);
             match &p.body {
                 Body::Image(uri) => {
-                    egui::Frame::new().fill(pal.raised).corner_radius(12).inner_margin(Margin::same(10)).show(ui, |ui| {
-                        ui.set_width(ui.available_width());
-                        ui.add(egui::Image::new(uri.as_str()).max_size(vec2(ui.available_width(), 150.0)).corner_radius(8));
-                    });
+                    ui.add(egui::Image::new(uri.as_str()).max_size(vec2(ui.available_width(), 220.0)).corner_radius(6));
                     ui.add_space(12.0);
                 }
                 Body::Pdf(state) => {
-                    egui::Frame::new().fill(pal.raised).corner_radius(12).inner_margin(Margin::same(10)).show(ui, |ui| {
+                    egui::Frame::new().fill(pal.raised).corner_radius(6).inner_margin(Margin::same(10)).show(ui, |ui| {
                         ui.set_width(ui.available_width());
                         match &*state.lock() {
                             PdfState::Loading => {
@@ -135,7 +134,7 @@ impl App {
                     ui.add_space(12.0);
                 }
                 Body::Text(t) => {
-                    egui::Frame::new().fill(pal.raised).corner_radius(12).inner_margin(Margin::same(12)).show(ui, |ui| {
+                    egui::Frame::new().fill(pal.raised).corner_radius(6).inner_margin(Margin::same(12)).show(ui, |ui| {
                         ui.set_width(ui.available_width());
                         ui.set_max_height(150.0);
                         ui.add(egui::Label::new(RichText::new(t).font(theme::mono(11.0)).color(pal.text)).wrap());
@@ -149,49 +148,40 @@ impl App {
                 Body::Shell(_) => {
                     // The preview handler's window is placed over this area after the frame is laid out.
                     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 320.0), Sense::hover());
-                    ui.painter().rect_filled(rect, 12.0, pal.raised);
+                    ui.painter().rect_filled(rect, 6.0, pal.raised);
                     ui.painter().text(rect.center(), Align2::CENTER_CENTER, "Loading preview\u{2026}", theme::regular(12.0), pal.dim);
                     let visible = rect.shrink(6.0).intersect(ui.clip_rect());
                     self.shell_rect.set((visible.height() > 40.0).then_some(visible));
                     ui.add_space(12.0);
                 }
             }
-            let w = ui.available_width();
-            if widgets::primary(ui, &pal, "Open", Some(w)).clicked() {
-                open(&path);
-            }
-            ui.add_space(8.0);
-            if widgets::action(ui, &pal, "Show in folder", Some(w)).clicked() {
-                open_path(&path);
-            }
-            ui.add_space(8.0);
             let label = if self.copied_path { "Copied" } else { "Copy path" };
-            if widgets::action(ui, &pal, label, Some(w)).clicked() {
-                ui.ctx().copy_text(path.clone());
-                copied = true;
-            }
-            ui.add_space(14.0);
-            for (k, v) in &p.rows {
-                let line = ui.max_rect().x_range();
-                let top = ui.cursor().top();
-                ui.painter().hline(line, top, Stroke::new(1.0_f32, pal.line2));
-                ui.add_space(11.0);
-                if *k == "Location" {
-                    ui.label(RichText::new("Location").font(theme::regular(12.5)).color(pal.dim));
-                    ui.add_space(6.0);
-                    ui.add(egui::Label::new(RichText::new(v).font(theme::mono(12.0)).color(pal.text)).wrap());
-                } else {
-                    ui.horizontal_top(|ui| {
-                        ui.allocate_ui_with_layout(vec2(88.0, 16.0), Layout::left_to_right(Align::Min), |ui| {
-                            ui.label(RichText::new(*k).font(theme::regular(12.5)).color(pal.dim));
-                        });
-                        ui.with_layout(Layout::right_to_left(Align::TOP), |ui| {
-                            ui.add(egui::Label::new(RichText::new(v).font(theme::regular(12.5)).color(pal.text)).wrap());
-                        });
-                    });
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 6.0;
+                if widgets::primary(ui, &pal, "Open", None).clicked() {
+                    open(&path);
                 }
-                ui.add_space(11.0);
+                if widgets::action(ui, &pal, "Show in folder", None).clicked() {
+                    open_path(&path);
+                }
+                if widgets::action(ui, &pal, label, Some(ui.available_width())).clicked() {
+                    ui.ctx().copy_text(path.clone());
+                    copied = true;
+                }
+            });
+            ui.add_space(16.0);
+            // The type is already under the name.
+            for (k, v) in p.rows.iter().filter(|(k, _)| *k != "Type") {
+                ui.horizontal_top(|ui| {
+                    ui.allocate_ui_with_layout(vec2(76.0, 16.0), Layout::left_to_right(Align::Min), |ui| {
+                        ui.set_min_width(76.0);
+                        ui.label(RichText::new(*k).font(theme::regular(12.5)).color(pal.dim));
+                    });
+                    ui.add(egui::Label::new(RichText::new(v).font(theme::regular(12.5)).color(pal.text)).wrap());
+                });
+                ui.add_space(6.0);
             }
+            ui.add_space(10.0);
         });
         if copied {
             self.copied_path = true;
@@ -207,7 +197,7 @@ impl App {
         let screen = ctx.screen_rect();
         egui::Area::new(egui::Id::new("palette-scrim")).order(egui::Order::Foreground).fixed_pos(screen.min).show(ctx, |ui| {
             let (r, resp) = ui.allocate_exact_size(screen.size(), Sense::click());
-            ui.painter().rect_filled(r, 0.0, Color32::from_rgba_unmultiplied(0x0A, 0x0F, 0x14, 0x88));
+            ui.painter().rect_filled(r, 0.0, Color32::from_black_alpha(if pal.dark { 0x80 } else { 0x40 }));
             if resp.clicked() {
                 self.show_palette = false;
             }
@@ -246,14 +236,15 @@ impl App {
             .show(ctx, |ui| {
                 egui::Frame::new()
                     .fill(pal.panel)
-                    .stroke(Stroke::new(1.5_f32, pal.accent))
-                    .corner_radius(14)
-                    .inner_margin(Margin::same(14))
+                    .stroke(Stroke::new(1.0_f32, pal.line))
+                    .corner_radius(10)
+                    .inner_margin(Margin::same(8))
                     .shadow(egui::Shadow { offset: [0, 6], blur: 36, spread: 0, color: Color32::from_black_alpha(90) })
                     .show(ui, |ui| {
-                        ui.set_width(width - 30.0);
+                        ui.set_width(width - 18.0);
                         let edit = egui::TextEdit::singleline(&mut self.palette_query)
-                            .font(theme::regular(16.0))
+                            .font(theme::regular(15.0))
+                            .frame(false)
                             .desired_width(f32::INFINITY)
                             .margin(Margin::symmetric(8, 8))
                             .hint_text("Type a command\u{2026}");
@@ -262,13 +253,17 @@ impl App {
                         if r.changed() {
                             self.palette_idx = 0;
                         }
-                        ui.add_space(10.0);
+                        ui.add_space(4.0);
+                        let y = ui.cursor().top();
+                        ui.painter().hline(ui.max_rect().x_range().expand(8.0), y, Stroke::new(1.0_f32, pal.line2));
+                        ui.add_space(8.0);
+                        ui.spacing_mut().item_spacing.y = 1.0;
                         egui::ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
                             for (n, &i) in hits.iter().enumerate() {
                                 let (title, hint) = (all[i].0.as_str(), all[i].1);
                                 let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 32.0), Sense::click());
                                 if n == self.palette_idx || resp.hovered() {
-                                    ui.painter().rect_filled(rect, 8.0, pal.sel);
+                                    ui.painter().rect_filled(rect, 6.0, if n == self.palette_idx { pal.sel } else { pal.hover });
                                 }
                                 crate::widgets::accessible(
                                     ui,
@@ -283,14 +278,14 @@ impl App {
                                     pos2(rect.left() + 8.0, rect.center().y),
                                     Align2::LEFT_CENTER,
                                     title,
-                                    theme::regular(13.5),
+                                    theme::regular(13.0),
                                     pal.text,
                                 );
                                 ui.painter().text(
                                     pos2(rect.right() - 8.0, rect.center().y),
                                     Align2::RIGHT_CENTER,
                                     hint,
-                                    theme::regular(11.0),
+                                    theme::regular(12.0),
                                     pal.dim,
                                 );
                                 if resp.clicked() {
