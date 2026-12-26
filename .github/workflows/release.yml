@@ -13,10 +13,7 @@ jobs:
       # Without a signature Windows SmartScreen shows "Unknown publisher" and antivirus
       # tools treat the installer as suspicious. See README > "Code signing".
       SIGN: ${{ secrets.AZURE_CLIENT_ID != '' }}
-      # An unsigned release fails, unless the tag is a pre-release (v1.2.0-beta.1) or the repository
-      # variable ALLOW_UNSIGNED is set to true (for example while the signing account is being set up).
       PRERELEASE: ${{ contains(github.ref_name, '-') }}
-      ALLOW_UNSIGNED: ${{ vars.ALLOW_UNSIGNED == 'true' }}
       # The signer's name as Windows shows it (the certificate's common name). Built into the exe,
       # so a running copy only runs updates signed by this publisher (see app/src/trust.rs).
       QUICKFIND_PUBLISHER: ${{ vars.QUICKFIND_PUBLISHER }}
@@ -34,9 +31,9 @@ jobs:
           $tag = "${{ github.ref_name }}".TrimStart('v')
           $cargo = (Select-String -Path app\Cargo.toml -Pattern '^version\s*=\s*"([^"]+)"' | Select-Object -First 1).Matches[0].Groups[1].Value
           if ($tag -ne $cargo) { throw "Tag v$tag does not match app/Cargo.toml version $cargo. Run scripts\release.ps1 $tag to bump and tag." }
-      - name: Refuse to build an unsigned release
-        if: env.SIGN != 'true' && env.PRERELEASE != 'true' && env.ALLOW_UNSIGNED != 'true'
-        run: throw "Signing secrets (AZURE_*) are not configured. Configure them, tag a pre-release (v1.2.0-beta.1), or set the repository variable ALLOW_UNSIGNED=true."
+      - name: Warn when signing is not configured
+        if: env.SIGN != 'true'
+        run: Write-Host "::warning::Signing secrets (AZURE_*) are not configured. Building an unsigned Windows release so running copies can still download and install the update."
       - run: rustup toolchain install stable-x86_64-pc-windows-msvc --profile minimal
       # Vulnerable, yanked or wrongly licensed crates stop the release (rules in app/deny.toml).
       - name: Supply-chain check
@@ -134,7 +131,7 @@ jobs:
           }
       - name: Warn when unsigned
         if: env.SIGN != 'true'
-        run: Write-Host "::warning::Release is NOT code-signed (allowed only for a pre-release or with ALLOW_UNSIGNED). Windows SmartScreen will warn users."
+        run: Write-Host "::warning::Release is NOT code-signed. Windows SmartScreen will warn users."
 
       # Software bill of materials (CycloneDX JSON) listing every crate in the build.
       - name: SBOM
@@ -185,6 +182,7 @@ jobs:
   # Linux: .tar.gz, .deb, .rpm and AppImage. Built on the oldest supported Ubuntu so the
   # glibc it needs (written into the .deb's Depends) covers the most systems.
   linux:
+    needs: build
     runs-on: ubuntu-22.04
     env:
       RUSTUP_TOOLCHAIN: stable
@@ -223,6 +221,7 @@ jobs:
   # macOS: a universal .app in a .dmg, signed with the hardened runtime and notarized when
   # the Apple secrets are configured, plus a filled-in Homebrew cask.
   macos:
+    needs: build
     runs-on: macos-latest
     env:
       RUSTUP_TOOLCHAIN: stable

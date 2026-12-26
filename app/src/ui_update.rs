@@ -9,11 +9,9 @@ use eframe::egui::{self, pos2, vec2, Align2, CornerRadius, CursorIcon, Sense, St
 use std::time::Instant;
 
 enum Action {
-    Download,
-    Install,
+    Update,
     Retry,
     Skip(String),
-    Open(String),
     Close,
 }
 
@@ -22,6 +20,49 @@ impl App {
     pub(super) fn check_for_updates(&mut self) {
         self.updater.check();
         self.show_update = true;
+    }
+
+    /// Download the offered update inside the app, then install it when the file is verified.
+    fn start_in_app_update(&mut self) {
+        match self.updater.status() {
+            Status::Available(r) | Status::Failed { release: Some(r), .. } if r.asset.is_some() => {
+                self.update_apply = true;
+                self.show_update = true;
+                self.updater.download();
+            }
+            Status::Ready { .. } => {
+                self.update_apply = true;
+                self.show_update = true;
+            }
+            Status::Downloading { .. } => {
+                self.update_apply = true;
+                self.show_update = true;
+            }
+            _ => self.show_update = true,
+        }
+    }
+
+    /// When a requested download is ready, hand over to the new version.
+    fn finish_in_app_update(&mut self, ctx: &egui::Context) {
+        if !self.update_apply {
+            return;
+        }
+        match self.updater.status() {
+            Status::Ready { .. } => {
+                self.update_apply = false;
+                match self.updater.install() {
+                    Ok(()) => {
+                        self.quitting = true;
+                        ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                    }
+                    Err(e) => self.message = Some((e, Instant::now())),
+                }
+            }
+            Status::Failed { .. } | Status::Idle | Status::UpToDate | Status::Available(_) => {
+                self.update_apply = false;
+            }
+            Status::Checking | Status::Downloading { .. } => {}
+        }
     }
 
     /// Small button next to the caption buttons; only there while an update is on offer.
@@ -33,7 +74,7 @@ impl App {
                 let pct = (got * 100).checked_div(total).unwrap_or(0).min(100);
                 format!("Downloading {pct}%")
             }
-            Status::Ready { .. } => "Restart to update".into(),
+            Status::Ready { .. } => "Installing update".into(),
             _ => return,
         };
         ui.add_space(8.0);
@@ -47,13 +88,14 @@ impl App {
         let name = galley.text().to_string();
         ui.painter().galley(pos2(rect.left() + 10.0, rect.center().y - galley.size().y / 2.0), galley, pal.accent_ink);
         crate::widgets::accessible(ui, &resp, rect, 6, egui::WidgetType::Button, &name, None);
-        if resp.on_hover_text("A new version of QuickFind is available").on_hover_cursor(CursorIcon::PointingHand).clicked() {
-            self.show_update = true;
+        if resp.on_hover_text("Download and install this update").on_hover_cursor(CursorIcon::PointingHand).clicked() {
+            self.start_in_app_update();
         }
         ui.add_space(6.0);
     }
 
     pub(super) fn update_window(&mut self, ctx: &egui::Context) {
+        self.finish_in_app_update(ctx);
         if !self.show_update {
             return;
         }
@@ -139,32 +181,31 @@ impl App {
                                 ui.label(dim("Downloaded and verified. QuickFind will close, update and start again.".into()));
                                 ui.add_space(10.0);
                                 ui.horizontal(|ui| {
-                                    if widgets::primary(ui, &pal, "Restart and update", None).clicked() {
-                                        act = Some(Action::Install);
-                                    }
-                                    ui.add_space(8.0);
-                                    if widgets::action(ui, &pal, "Later", None).clicked() {
-                                        act = Some(Action::Close);
-                                    }
+                                    ui.spinner();
+                                    ui.label("Installing\u{2026}");
                                 });
                             }
                             _ => {
                                 ui.horizontal(|ui| {
                                     if r.asset.is_some() {
-                                        let label = if matches!(st, Status::Failed { .. }) { "Try again" } else { "Download and install" };
+                                        let label = if matches!(st, Status::Failed { .. }) { "Try again" } else { "Update" };
                                         if widgets::primary(ui, &pal, label, None).clicked() {
-                                            act = Some(Action::Download);
+                                            act = Some(Action::Update);
                                         }
-                                    } else if widgets::primary(ui, &pal, "Open download page", None).clicked() {
-                                        act = Some(Action::Open(r.page.clone()));
-                                    }
-                                    ui.add_space(8.0);
-                                    if r.asset.is_some() && widgets::action(ui, &pal, "Release page", None).clicked() {
-                                        act = Some(Action::Open(r.page.clone()));
+                                    } else {
+                                        ui.label(dim(
+                                            "This release has no Windows update file, so QuickFind cannot install it from here.".into(),
+                                        ));
                                     }
                                     ui.add_space(8.0);
                                     if widgets::action(ui, &pal, "Skip this version", None).clicked() {
                                         act = Some(Action::Skip(r.version.clone()));
+                                    }
+                                    if r.asset.is_none() {
+                                        ui.add_space(8.0);
+                                        if widgets::action(ui, &pal, "Close", None).clicked() {
+                                            act = Some(Action::Close);
+                                        }
                                     }
                                 });
                             }
@@ -176,21 +217,14 @@ impl App {
             act = Some(Action::Close);
         }
         match act {
-            Some(Action::Download) => self.updater.download(),
-            Some(Action::Install) => match self.updater.install() {
-                Ok(()) => {
-                    self.quitting = true;
-                    ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-                }
-                Err(e) => self.message = Some((e, Instant::now())),
-            },
+            Some(Action::Update) => self.start_in_app_update(),
             Some(Action::Retry) => self.updater.check(),
             Some(Action::Skip(v)) => {
+                self.update_apply = false;
                 self.settings.skip_version = v;
                 self.save_settings();
                 self.show_update = false;
             }
-            Some(Action::Open(url)) => crate::platform::open(&url),
             Some(Action::Close) => self.show_update = false,
             None => {}
         }

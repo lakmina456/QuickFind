@@ -170,7 +170,7 @@ These builds are compiled and checked by CI but have had less hands-on testing t
 
 ### Updates
 
-A few seconds after it starts (and once a day while it keeps running), QuickFind quietly asks GitHub for the latest release. Nothing appears unless a newer version exists; then an **Update** badge shows in the title bar. Click it to read the release notes and choose **Download and install**, **Skip this version**, or nothing at all.
+A few seconds after it starts (and once a day while it keeps running), QuickFind quietly asks GitHub for the latest release. Nothing appears unless a newer version exists; then an **Update** badge shows in the title bar. Click it and QuickFind downloads the new version inside the app, checks it, installs it and starts again. **Skip this version** leaves this copy as it is. The browser is not opened.
 
 - The download is checked against the SHA-256 checksum GitHub publishes for the file, and is discarded if it doesn't match.
 - An **installed** copy runs the new setup silently and starts again. A **portable** copy replaces its own `.exe` and restarts; settings and the index are kept either way.
@@ -322,7 +322,7 @@ Gatekeeper blocks an app that is not signed with a Developer ID and notarized by
 | `APPLE_ID`, `APPLE_TEAM_ID`, `APPLE_APP_PASSWORD` (secrets) | The Apple account, team id and an app-specific password, for `notarytool` |
 | `MACOS_BUNDLE_ID` (variable) | The app's reverse-DNS id, for example `com.example.QuickFind` |
 
-Without them the macOS job stops for a full release, as the Windows job does, and builds unsigned for a pre-release or with `ALLOW_UNSIGNED`. Linux packages are not signed; the `SHA256SUMS-linux.txt` asset lists their checksums.
+Without them the macOS job stops for a full release and builds unsigned for a pre-release or with `ALLOW_UNSIGNED`. Linux packages are not signed; the `SHA256SUMS-linux.txt` asset lists their checksums. The Linux and macOS jobs wait for the Windows job, so a GitHub Release is never published without `QuickFind.exe` and `QuickFind-Setup-<version>.exe`.
 
 ---
 

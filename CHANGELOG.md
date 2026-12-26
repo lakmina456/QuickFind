@@ -2,6 +2,12 @@
 
 All notable changes to QuickFind. Versions follow [semantic versioning](https://semver.org).
 
+## Unreleased
+
+### Fixed
+- Clicking Update downloads and installs the new version inside QuickFind. The browser is not opened.
+- A GitHub Release is published only after the Windows files are attached, so the updater can install them.
+
 ## 0.3.0
 
 ### Added

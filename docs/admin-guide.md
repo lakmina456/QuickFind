@@ -50,7 +50,8 @@ On macOS and Linux the same names are read from `/etc/quickfind/policy.json`, fo
   the same publisher as the running copy (release builds carry the publisher's name, from the
   `QUICKFIND_PUBLISHER` repository variable).
 - A copy in Program Files that our own setup did not install (for example from an MSI) never replaces
-  itself; it shows the release page only, and your deployment tool installs the update.
+  itself. The Software Update window says this copy cannot install the release, and your deployment
+  tool installs the update.
 
 `DisableCustomActions` set to 1 hides the custom actions users define in Options → Advanced and stops them from running.
 

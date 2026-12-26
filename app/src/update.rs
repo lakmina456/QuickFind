@@ -2,7 +2,7 @@
 //!
 //! * A quiet check runs shortly after start (and once a day while the app keeps running).
 //!   Nothing is shown unless a newer release exists; failures stay silent.
-//! * The user decides when to download. The file is checked against the SHA-256 digest
+//! * Clicking Update downloads the file inside the app. It is checked against the SHA-256 digest
 //!   GitHub publishes for every release asset (or a `SHA256SUMS.txt` asset) before use.
 //! * An installed copy (Inno Setup, `unins000.exe` next to the program) runs the new
 //!   setup silently; a portable copy swaps its own `.exe` and starts the new one.
@@ -48,9 +48,8 @@ pub struct Asset {
 pub struct Release {
     pub version: String,
     pub notes: String,
-    pub page: String,
     pub date: String,
-    /// The file this copy can update itself from (None: only the release page).
+    /// The file this copy can update itself from (None: this copy cannot install the release).
     pub asset: Option<Asset>,
 }
 
@@ -336,7 +335,6 @@ fn latest() -> Result<Option<Release>, String> {
     Ok(Some(Release {
         version: tag.trim_start_matches(['v', 'V']).to_string(),
         notes: tidy_notes(v["body"].as_str().unwrap_or_default()),
-        page: v["html_url"].as_str().unwrap_or_default().to_string(),
         date: v["published_at"].as_str().unwrap_or_default().chars().take(10).collect(),
         asset,
     }))

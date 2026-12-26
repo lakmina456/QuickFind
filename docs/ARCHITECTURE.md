@@ -59,7 +59,7 @@ See [DATA.md](DATA.md) for every file and registry key, and [SECURITY.md](SECURI
 
 - `cargo build --release` on Windows (GNU toolchain pinned in `rust-toolchain.toml`).
 - CI (`.github/workflows/ci.yml`) runs format, clippy, tests and `cargo deny` on Windows and Linux.
-- Releases (`release.yml`) build the exe, zip and installer, sign them, add an SBOM and checksums, and refuse an unsigned full release.
+- Releases (`release.yml`) build the exe, zip and installer, sign them when signing secrets are set, add an SBOM and checksums. The Linux and macOS jobs wait for the Windows job so the published release always has the files the in-app updater downloads.
 
 ## Starting from the change journal
 

@@ -116,6 +116,8 @@ pub struct App {
     auto_select: bool,
     updater: crate::update::Updater,
     show_update: bool,
+    /// After the user clicks Update, download and install without another prompt.
+    update_apply: bool,
     /// State added for the enterprise plan, grouped so new features don't
     /// have to touch the long constructor above.
     ext: Extras,
@@ -297,6 +299,7 @@ impl App {
             auto_select: false,
             updater,
             show_update: false,
+            update_apply: false,
             ext: Extras::default(),
         }
     }
