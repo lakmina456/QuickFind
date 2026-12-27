@@ -7,6 +7,10 @@
   and publishes the GitHub Release. Running copies of QuickFind find that release
   through the in-app updater (GitHub "releases/latest" API).
 
+  Merging develop into main also starts that workflow, which bumps the patch
+  version and publishes. Use this script for a manual tag; do not also merge
+  the same version to main.
+
   The updater compares the app's built-in version (app/Cargo.toml) with the tag, so
   the two must match. The release workflow refuses to publish when they don't.
 
@@ -41,7 +45,7 @@ $tag = "v$Version"
 if (git status --porcelain) { throw "The working tree has uncommitted changes. Commit or stash them first." }
 if (git tag --list $tag) { throw "Tag $tag already exists." }
 $branch = git rev-parse --abbrev-ref HEAD
-if ($branch -ne 'main') { Write-Warning "You are on '$branch', not 'main'." }
+if ($branch -ne 'main' -and $branch -ne 'develop') { Write-Warning "You are on '$branch', not 'main' or 'develop'." }
 
 $utf8 = New-Object System.Text.UTF8Encoding($false)
 $toml = 'app\Cargo.toml'
@@ -62,6 +66,8 @@ Invoke-Git tag -a $tag -m "QuickFind $Version"
 Write-Host "Bumped $current -> $Version and tagged $tag."
 
 if ($Push) {
+    & (Join-Path $PSScriptRoot 'ci-local.ps1')
+    if ($LASTEXITCODE -ne 0) { throw "Local CI failed. The release was not pushed." }
     Invoke-Git push origin $branch
     Invoke-Git push origin $tag
     Write-Host "Pushed. Watch the build: https://github.com/lakmina456/QuickFind/actions"
