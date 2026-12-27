@@ -1,0 +1,25 @@
+#!/bin/sh
+# Block git push when the local CI checks fail. Installed by scripts/install-hooks.ps1.
+set -e
+
+remote_sha_zero=0000000000000000000000000000000000000000
+run_checks=0
+while read local_ref local_oid remote_ref remote_oid
+do
+	# Branch deletes have a zero local oid; nothing new is being published.
+	if [ "$local_oid" != "$remote_sha_zero" ]; then
+		run_checks=1
+	fi
+done
+
+if [ "$run_checks" -eq 0 ]; then
+	exit 0
+fi
+
+root=$(git rev-parse --show-toplevel)
+echo "Running local CI before push..."
+if command -v powershell.exe >/dev/null 2>&1; then
+	powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$root/scripts/ci-local.ps1"
+else
+	pwsh -NoProfile -ExecutionPolicy Bypass -File "$root/scripts/ci-local.ps1"
+fi

@@ -8,6 +8,8 @@ permissions:
 jobs:
   check:
     name: Test (${{ matrix.os }})
+    # The release workflow writes "Release v*" after a merge to main. That bump does not need a second full CI run.
+    if: github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'Release v')
     # Windows, Linux and macOS on every push, so the platform layer stays honest on all three.
     strategy:
       fail-fast: false
@@ -48,6 +50,7 @@ jobs:
 
   supply-chain:
     name: Licences and advisories
+    if: github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'Release v')
     runs-on: ubuntu-latest
     env:
       # cargo-deny-action runs rustup inside app/, where rust-toolchain.toml pins the Windows GNU

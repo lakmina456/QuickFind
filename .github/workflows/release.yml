@@ -2,10 +2,43 @@ name: Release
 on:
   push:
     tags: ['v*']
+    branches: [main]
 permissions:
   contents: write
+concurrency:
+  group: release
+  cancel-in-progress: false
 jobs:
+  # A merge to main has no tag yet. Pick the next version and bump the tree
+  # so every platform builds the same number. A later "Release v*" commit is
+  # skipped so this job does not publish twice.
+  prepare:
+    name: Prepare version
+    runs-on: ubuntu-latest
+    outputs:
+      skip: ${{ steps.meta.outputs.skip }}
+      version: ${{ steps.meta.outputs.version }}
+      tag: ${{ steps.meta.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Choose version
+        id: meta
+        run: bash scripts/prepare-release.sh
+      - name: Upload version files
+        if: steps.meta.outputs.skip != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: version-files
+          path: |
+            app/Cargo.toml
+            app/Cargo.lock
+            CHANGELOG.md
+
   build:
+    needs: prepare
+    if: needs.prepare.outputs.skip != 'true'
     runs-on: windows-latest
     env:
       RUSTUP_TOOLCHAIN: stable-x86_64-pc-windows-msvc   # overrides rust-toolchain.toml (GNU)
@@ -13,7 +46,9 @@ jobs:
       # Without a signature Windows SmartScreen shows "Unknown publisher" and antivirus
       # tools treat the installer as suspicious. See README > "Code signing".
       SIGN: ${{ secrets.AZURE_CLIENT_ID != '' }}
-      PRERELEASE: ${{ contains(github.ref_name, '-') }}
+      PRERELEASE: ${{ contains(needs.prepare.outputs.version, '-') }}
+      RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
+      RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
       # The signer's name as Windows shows it (the certificate's common name). Built into the exe,
       # so a running copy only runs updates signed by this publisher (see app/src/trust.rs).
       QUICKFIND_PUBLISHER: ${{ vars.QUICKFIND_PUBLISHER }}
@@ -24,11 +59,15 @@ jobs:
       MSIX_PUBLISHER: ${{ vars.MSIX_PUBLISHER }}
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: version-files
+          path: .
       # The in-app updater compares the running version (Cargo.toml) with the release tag.
       # If they disagree, installed copies would offer the same "update" forever.
       - name: Tag matches Cargo.toml version
         run: |
-          $tag = "${{ github.ref_name }}".TrimStart('v')
+          $tag = "$env:RELEASE_VERSION"
           $cargo = (Select-String -Path app\Cargo.toml -Pattern '^version\s*=\s*"([^"]+)"' | Select-Object -First 1).Matches[0].Groups[1].Value
           if ($tag -ne $cargo) { throw "Tag v$tag does not match app/Cargo.toml version $cargo. Run scripts\release.ps1 $tag to bump and tag." }
       - name: Warn when signing is not configured
@@ -71,13 +110,13 @@ jobs:
       - name: Installer
         run: |
           choco install innosetup -y --no-progress
-          $v = "${{ github.ref_name }}".TrimStart('v')
+          $v = "$env:RELEASE_VERSION"
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DAppVersion=$v" installer\QuickFind.iss
       - name: MSI (per machine)
         if: env.MSI_UPGRADE_CODE != ''
         run: |
           dotnet tool install --global wix --version 5.0.2
-          $v = "${{ github.ref_name }}".TrimStart('v') -replace '-.*$',''
+          $v = "$env:RELEASE_VERSION" -replace '-.*$',''
           wix build installer\wix\QuickFind.wxs -arch x64 -d Version=$v -d "UpgradeCode=$env:MSI_UPGRADE_CODE" `
             -d "Manufacturer=$env:MSI_MANUFACTURER" -d ExePath=app\target\release\QuickFind.exe `
             -d IconPath=app\assets\QuickFind.ico -o "dist\QuickFind-$v-x64.msi"
@@ -88,7 +127,7 @@ jobs:
       - name: MSIX
         if: env.MSIX_PUBLISHER != ''
         run: |
-          $v = ("${{ github.ref_name }}".TrimStart('v') -replace '-.*$','') + '.0'
+          $v = ("$env:RELEASE_VERSION" -replace '-.*$','') + '.0'
           New-Item -ItemType Directory -Force msix\Assets | Out-Null
           Copy-Item app\target\release\QuickFind.exe msix\
           Add-Type -AssemblyName System.Drawing
@@ -154,10 +193,10 @@ jobs:
       # microsoft/winget-pkgs is a separate pull request the maintainer opens (see installer/winget).
       - name: winget manifests
         run: |
-          $v = "${{ github.ref_name }}".TrimStart('v')
+          $v = "$env:RELEASE_VERSION"
           $setup = Get-ChildItem dist\QuickFind-Setup-*.exe | Select-Object -First 1
           $hash = (Get-FileHash $setup.FullName -Algorithm SHA256).Hash
-          $url = "https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/$($setup.Name)"
+          $url = "https://github.com/${{ github.repository }}/releases/download/$($env:RELEASE_TAG)/$($setup.Name)"
           New-Item -ItemType Directory -Force winget | Out-Null
           foreach ($f in Get-ChildItem installer\winget\*.yaml) {
             (Get-Content $f.FullName -Raw).Replace('__VERSION__', $v).Replace('__INSTALLER_URL__', $url).Replace('__INSTALLER_SHA256__', $hash).Replace('__PUBLISHER__', $env:MSI_MANUFACTURER) |
@@ -167,6 +206,8 @@ jobs:
 
       - uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ env.RELEASE_TAG }}
+          name: ${{ env.RELEASE_TAG }}
           files: |
             app/target/release/QuickFind.exe
             QuickFind-windows-x64.zip
@@ -182,20 +223,26 @@ jobs:
   # Linux: .tar.gz, .deb, .rpm and AppImage. Built on the oldest supported Ubuntu so the
   # glibc it needs (written into the .deb's Depends) covers the most systems.
   linux:
-    needs: build
+    needs: [prepare, build]
+    if: needs.prepare.outputs.skip != 'true'
     runs-on: ubuntu-22.04
     env:
       RUSTUP_TOOLCHAIN: stable
-      PRERELEASE: ${{ contains(github.ref_name, '-') }}
+      PRERELEASE: ${{ contains(needs.prepare.outputs.version, '-') }}
+      RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
+      RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
       QUICKFIND_MAINTAINER: ${{ vars.QUICKFIND_MAINTAINER }}
       QUICKFIND_LICENSE: ${{ vars.QUICKFIND_LICENSE }}
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: version-files
+          path: .
       - name: Tag matches Cargo.toml version
         run: |
-          tag=${GITHUB_REF_NAME#v}
           cargo=$(sed -n 's/^version *= *"\(.*\)"/\1/p' app/Cargo.toml | head -1)
-          [ "$tag" = "$cargo" ] || { echo "Tag v$tag does not match app/Cargo.toml version $cargo"; exit 1; }
+          [ "$RELEASE_VERSION" = "$cargo" ] || { echo "Tag v$RELEASE_VERSION does not match app/Cargo.toml version $cargo"; exit 1; }
       - name: Build tools
         run: |
           sudo apt-get update
@@ -205,11 +252,12 @@ jobs:
       - run: rustup toolchain install stable --profile minimal
       - run: cargo test --release
         working-directory: app
-      - run: scripts/package-linux.sh "${GITHUB_REF_NAME#v}"
+      - run: scripts/package-linux.sh "$RELEASE_VERSION"
       # The Flatpak is built from the same binary; publishing it on Flathub is a separate
       # submission the maintainer makes (packaging/linux/io.github.lakmina456.QuickFind.yml).
       - uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ env.RELEASE_TAG }}
           files: |
             dist/*.tar.gz
             dist/*.deb
@@ -221,21 +269,27 @@ jobs:
   # macOS: a universal .app in a .dmg, signed with the hardened runtime and notarized when
   # the Apple secrets are configured, plus a filled-in Homebrew cask.
   macos:
-    needs: build
+    needs: [prepare, build]
+    if: needs.prepare.outputs.skip != 'true'
     runs-on: macos-latest
     env:
       RUSTUP_TOOLCHAIN: stable
-      PRERELEASE: ${{ contains(github.ref_name, '-') }}
+      PRERELEASE: ${{ contains(needs.prepare.outputs.version, '-') }}
+      RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
+      RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
       SIGN: ${{ secrets.MACOS_CERTIFICATE_P12 != '' }}
       MACOS_BUNDLE_ID: ${{ vars.MACOS_BUNDLE_ID }}
       QUICKFIND_COPYRIGHT: ${{ vars.QUICKFIND_COPYRIGHT }}
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: version-files
+          path: .
       - name: Tag matches Cargo.toml version
         run: |
-          tag=${GITHUB_REF_NAME#v}
           cargo=$(sed -n 's/^version *= *"\(.*\)"/\1/p' app/Cargo.toml | head -1)
-          [ "$tag" = "$cargo" ] || { echo "Tag v$tag does not match app/Cargo.toml version $cargo"; exit 1; }
+          [ "$RELEASE_VERSION" = "$cargo" ] || { echo "Tag v$RELEASE_VERSION does not match app/Cargo.toml version $cargo"; exit 1; }
       - name: Warn when signing is not configured
         if: env.SIGN != 'true'
         run: echo "::warning::Apple signing secrets (MACOS_*) are not configured. Building an unsigned macOS package."
@@ -259,7 +313,7 @@ jobs:
       - run: rustup toolchain install stable --profile minimal
       - run: cargo test --release
         working-directory: app
-      - run: scripts/package-macos.sh "${GITHUB_REF_NAME#v}"
+      - run: scripts/package-macos.sh "$RELEASE_VERSION"
         env:
           MACOS_SIGN_IDENTITY: ${{ secrets.MACOS_SIGN_IDENTITY }}
           APPLE_ID: ${{ secrets.APPLE_ID }}
@@ -268,8 +322,41 @@ jobs:
       # The cask is attached, not published: sending it to a Homebrew tap is a public post.
       - uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ env.RELEASE_TAG }}
           files: |
             dist/*.dmg
             dist/quickfind.rb
             dist/SHA256SUMS-macos.txt
           prerelease: ${{ env.PRERELEASE == 'true' }}
+
+  # After a merge to main, write the bumped version back so the repo, the tag
+  # and the shipped app stay in step. Tag pushes already have that commit.
+  persist:
+    needs: [prepare, build, linux, macos]
+    if: github.ref == 'refs/heads/main' && needs.prepare.outputs.skip != 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          name: version-files
+          path: .
+      - name: Commit version and tag
+        env:
+          RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
+          RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add app/Cargo.toml app/Cargo.lock CHANGELOG.md
+          if git diff --cached --quiet; then
+            echo "Version files already match $RELEASE_VERSION."
+          else
+            git commit -m "Release $RELEASE_TAG"
+          fi
+          git tag -a "$RELEASE_TAG" -m "QuickFind $RELEASE_VERSION"
+          git push origin HEAD:main
+          git push origin "$RELEASE_TAG"

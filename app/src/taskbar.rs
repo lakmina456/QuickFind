@@ -111,7 +111,11 @@ mod windows {
 
     fn tip_or_idle(mode: Mode) -> String {
         let tip = tooltip(mode);
-        if tip.is_empty() { "idle".into() } else { tip }
+        if tip.is_empty() {
+            "idle".into()
+        } else {
+            tip
+        }
     }
 
     fn tooltip(mode: Mode) -> String {

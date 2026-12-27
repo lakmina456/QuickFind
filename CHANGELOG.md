@@ -7,6 +7,9 @@ All notable changes to QuickFind. Versions follow [semantic versioning](https://
 ### Added
 - While drives are scanned, the Windows taskbar button shows a progress bar and the title says Scanning, so the work is visible when QuickFind is minimized or in the background. A search that takes a moment, content reading and index catch-up use the same bar.
 
+### Fixed
+- Ctrl+A and Ctrl+C in the search box select and copy the query. With the result list focused they still select every result and copy the full path.
+
 ## 0.3.1
 
 27 December 2026

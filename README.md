@@ -279,14 +279,18 @@ Run the unit tests with `cargo test`.
 
 ### Publishing a release
 
-Push a version tag and the workflow in `.github/workflows/release.yml` builds `QuickFind.exe`, the portable zip and the installer, signs them, writes `SHA256SUMS.txt`, and attaches everything to a GitHub Release. Running copies find that release through the in-app updater.
+Day-to-day work lands on `develop`. Merging `develop` into `main` runs CI (`.github/workflows/ci.yml`) and the release workflow (`.github/workflows/release.yml`). That workflow picks the next version (a patch bump, unless `app/Cargo.toml` is already ahead of the latest tag), builds `QuickFind.exe`, the portable zip and the installer, signs them, writes `SHA256SUMS.txt`, and attaches everything to a GitHub Release. Running copies find that release through the in-app updater.
 
-The tag must match the version in `app/Cargo.toml` (the workflow stops if it doesn't, because the updater compares the two). The release script bumps both, commits and tags:
+GitHub Actions must be allowed to push the version bump back to `main`. If branch protection blocks that, allow GitHub Actions to bypass, or the GitHub Release can publish while `main` still has the old version number.
+
+A version tag still publishes the same way. The tag must match the version in `app/Cargo.toml` (the workflow stops if it doesn't, because the updater compares the two). The release script bumps both, commits and tags:
 
 ```powershell
 .\scripts\release.ps1 0.2.0          # bump app/Cargo.toml + Cargo.lock, commit, tag v0.2.0
-.\scripts\release.ps1 0.2.0 -Push    # ...and push main and the tag
+.\scripts\release.ps1 0.2.0 -Push    # ...and push the current branch and the tag
 ```
+
+Do not merge to `main` and also push a tag for the same version.
 
 Two more packages are built when their repository variables are set (Settings > Secrets and variables > Actions > Variables):
 

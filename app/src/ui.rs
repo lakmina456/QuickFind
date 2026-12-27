@@ -825,8 +825,15 @@ impl App {
             self.results_focus = false;
         }
         let toggles = ctx.input_mut(|i| {
-            [Key::I, Key::B, Key::U, Key::M, Key::R, Key::F, Key::A, Key::C, Key::D, Key::T, Key::W, Key::K]
-                .map(|k| i.consume_key(egui::Modifiers::COMMAND, k))
+            [Key::I, Key::B, Key::U, Key::M, Key::R, Key::F, Key::A, Key::C, Key::D, Key::T, Key::W, Key::K].map(|k| {
+                // Ctrl+A / Ctrl+C belong to the search box (and any other text field) while it is
+                // being edited; otherwise they select every result and copy the full path.
+                if !self.results_focus && (k == Key::A || k == Key::C) {
+                    false
+                } else {
+                    i.consume_key(egui::Modifiers::COMMAND, k)
+                }
+            })
         });
         if toggles[11] {
             self.show_palette = !self.show_palette;
