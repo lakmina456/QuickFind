@@ -400,7 +400,7 @@ impl App {
     }
 
     /// 0..1 guess at how far the scan is (relative to the previous index, else a soft curve).
-    fn progress_fraction(&self, found: u64) -> f32 {
+    pub(super) fn progress_fraction(&self, found: u64) -> f32 {
         let prev = self.prev_total.max(1) as f32;
         if self.prev_total > 0 {
             (found as f32 / prev).min(0.97)

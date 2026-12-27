@@ -253,7 +253,11 @@ impl<'a> TableView<'a> {
     /// Rounded selection / hover band across the row, inset at both ends.
     fn paint_row_bg(&self, ui: &mut egui::Ui, i: usize, n: usize, selected: bool, table_x: egui::Rangef) {
         let r = ui.max_rect();
-        let hovered = ui.input(|inp| inp.pointer.hover_pos().is_some_and(|p| r.y_range().contains(p.y) && table_x.contains(p.x)));
+        // Pointer Y lights the whole row, even when the pointer is on another cell of that row.
+        // The top-most layer check keeps the band off rows covered by Options, menus and other popups.
+        let hovered = ui
+            .input(|inp| inp.pointer.hover_pos())
+            .is_some_and(|p| r.y_range().contains(p.y) && table_x.contains(p.x) && ui.ctx().layer_id_at(p) == Some(ui.layer_id()));
         if !(selected || hovered) {
             return;
         }

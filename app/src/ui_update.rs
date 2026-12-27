@@ -103,7 +103,9 @@ impl App {
         let st = self.updater.status();
         let mut open = true;
         let mut act = None;
+        crate::widgets::modal_backdrop(ctx, &pal, "update-modal");
         egui::Window::new("Software Update")
+            .order(egui::Order::Foreground)
             .open(&mut open)
             .collapsible(false)
             .resizable(false)

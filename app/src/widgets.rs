@@ -227,3 +227,14 @@ pub fn dropdown(ui: &mut Ui, pal: &Pal, label: &str, on: bool) -> Response {
     accessible(ui, &resp, rect, r, WidgetType::ComboBox, label, None);
     resp.on_hover_cursor(CursorIcon::PointingHand)
 }
+
+/// Dim the rest of the window and swallow clicks while a dialog is open.
+/// Show this just before the dialog; put the dialog on [`egui::Order::Foreground`] so it stays above.
+pub fn modal_backdrop(ctx: &egui::Context, pal: &Pal, id: &'static str) {
+    let screen = ctx.screen_rect();
+    egui::Area::new(egui::Id::new(id)).order(egui::Order::Middle).fixed_pos(screen.min).movable(false).interactable(true).show(ctx, |ui| {
+        let (rect, _) = ui.allocate_exact_size(screen.size(), Sense::click_and_drag());
+        let alpha = if pal.dark { 0x80 } else { 0x40 };
+        ui.painter().rect_filled(rect, 0.0, Color32::from_black_alpha(alpha));
+    });
+}

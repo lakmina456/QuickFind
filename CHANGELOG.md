@@ -2,6 +2,11 @@
 
 All notable changes to QuickFind. Versions follow [semantic versioning](https://semver.org).
 
+## Unreleased
+
+### Added
+- While drives are scanned, the Windows taskbar button shows a progress bar and the title says Scanning, so the work is visible when QuickFind is minimized or in the background. A search that takes a moment, content reading and index catch-up use the same bar.
+
 ## 0.3.1
 
 27 December 2026

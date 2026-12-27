@@ -35,7 +35,7 @@ QuickFind is one Rust program (`app/`). It keeps a compact list of every file an
 | File actions | `actions.rs`, `undo.rs` | Open, reveal, copy path, rename, batch rename, move, copy, recycle, zip; one level of undo for renames and moves. |
 | Saved state | `settings.rs`, `history.rs`, `bookmarks.rs` | `settings.txt`, search history (keep, this session only, or off), saved searches with pinning and JSON import/export. |
 | Platform layer | `platform/mod.rs`, `platform/windows.rs`, `platform/unix.rs` | Everything that differs by system: index roots (drive letters, or `/` with virtual and removable mounts skipped), the data folder, the path separator, opening and revealing files. Each system's module has the same functions. |
-| Windows integration | `tray.rs`, `hotkey.rs`, `locale.rs`, `sysinfo.rs` | Tray icon, global hotkey, regional date formats. |
+| Windows integration | `tray.rs`, `hotkey.rs`, `locale.rs`, `sysinfo.rs`, `taskbar.rs` | Tray icon, global hotkey, regional date formats, taskbar progress while scanning. |
 | Enterprise | `policy.rs`, `applog.rs`, `eventlog.rs` | Group Policy values under `HKLM\SOFTWARE\Policies\QuickFind`, rotating log files, crash reports, Windows event log entries. |
 | Updates | `update.rs` | Daily check against GitHub Releases, download checked against the published SHA-256. |
 | Command line | `cli.rs` | `--query` searches the saved list and prints text or JSON, with exit codes 0, 1 and 2. |

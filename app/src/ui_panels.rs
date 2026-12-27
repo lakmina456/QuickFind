@@ -27,7 +27,9 @@ impl App {
         let mut options = false;
         let mut try_query: Option<&str> = None;
         let indexed = crate::search::INDEXED.load(std::sync::atomic::Ordering::Relaxed);
+        crate::widgets::modal_backdrop(ctx, &pal, "welcome-modal");
         egui::Window::new("Welcome to QuickFind")
+            .order(egui::Order::Foreground)
             .collapsible(false)
             .resizable(false)
             .anchor(Align2::CENTER_CENTER, [0.0, 0.0])
@@ -107,7 +109,9 @@ impl App {
         let pal = theme::get(ctx);
         let mut open = true;
         let mut f = OptFlags::default();
+        crate::widgets::modal_backdrop(ctx, &pal, "options-modal");
         egui::Window::new("Options")
+            .order(egui::Order::Foreground)
             .open(&mut open)
             .collapsible(false)
             .resizable(false)
@@ -673,32 +677,38 @@ impl App {
             .collect();
         let (mut apply, mut cancel) = (false, ctx.input(|i| i.key_pressed(egui::Key::Escape)));
         let pal = theme::get(ctx);
-        egui::Window::new("Batch Rename").collapsible(false).resizable(false).anchor(Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| {
-            ui.label(format!("{} item(s)", names.len()));
-            egui::Grid::new("batch").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
-                ui.label("Find");
-                ui.add(egui::TextEdit::singleline(&mut b.find).desired_width(260.0));
-                ui.end_row();
-                ui.label("Replace with");
-                ui.add(egui::TextEdit::singleline(&mut b.with).desired_width(260.0));
-                ui.end_row();
+        crate::widgets::modal_backdrop(ctx, &pal, "batch-modal");
+        egui::Window::new("Batch Rename")
+            .order(egui::Order::Foreground)
+            .collapsible(false)
+            .resizable(false)
+            .anchor(Align2::CENTER_CENTER, [0.0, 0.0])
+            .show(ctx, |ui| {
+                ui.label(format!("{} item(s)", names.len()));
+                egui::Grid::new("batch").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
+                    ui.label("Find");
+                    ui.add(egui::TextEdit::singleline(&mut b.find).desired_width(260.0));
+                    ui.end_row();
+                    ui.label("Replace with");
+                    ui.add(egui::TextEdit::singleline(&mut b.with).desired_width(260.0));
+                    ui.end_row();
+                });
+                ui.checkbox(&mut b.number, "Add a number (1, 2, 3 ...) before the extension");
+                ui.add_space(4.0);
+                ui.label(RichText::new("Preview").size(12.0).color(pal.dim));
+                let new = crate::actions::batch_names(&names, &b.find, &b.with, b.number);
+                for (o, n) in names.iter().zip(&new).take(5) {
+                    ui.label(RichText::new(format!("{o}  ->  {n}")).size(12.0));
+                }
+                if names.len() > 5 {
+                    ui.label(RichText::new(format!("... and {} more", names.len() - 5)).size(12.0).color(pal.dim));
+                }
+                ui.add_space(6.0);
+                ui.horizontal(|ui| {
+                    apply = ui.button("Rename all").clicked();
+                    cancel |= ui.button("Cancel").clicked();
+                });
             });
-            ui.checkbox(&mut b.number, "Add a number (1, 2, 3 ...) before the extension");
-            ui.add_space(4.0);
-            ui.label(RichText::new("Preview").size(12.0).color(pal.dim));
-            let new = crate::actions::batch_names(&names, &b.find, &b.with, b.number);
-            for (o, n) in names.iter().zip(&new).take(5) {
-                ui.label(RichText::new(format!("{o}  ->  {n}")).size(12.0));
-            }
-            if names.len() > 5 {
-                ui.label(RichText::new(format!("... and {} more", names.len() - 5)).size(12.0).color(pal.dim));
-            }
-            ui.add_space(6.0);
-            ui.horizontal(|ui| {
-                apply = ui.button("Rename all").clicked();
-                cancel |= ui.button("Cancel").clicked();
-            });
-        });
         if apply {
             let new = crate::actions::batch_names(&names, &b.find, &b.with, b.number);
             let msg = crate::actions::batch_rename(&b.paths, &new);
@@ -711,19 +721,25 @@ impl App {
     fn rename_window(&mut self, ctx: &egui::Context) {
         let Some((id, mut text)) = self.rename.take() else { return };
         let (mut ok, mut cancel) = (false, ctx.input(|i| i.key_pressed(egui::Key::Escape)));
-        egui::Window::new("Rename").collapsible(false).resizable(false).anchor(Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| {
-            let r = ui.add(egui::TextEdit::singleline(&mut text).desired_width(340.0));
-            if r.lost_focus() && ctx.input(|i| i.key_pressed(egui::Key::Enter)) {
-                ok = true;
-            } else if !r.has_focus() && !r.lost_focus() {
-                r.request_focus();
-            }
-            ui.add_space(6.0);
-            ui.horizontal(|ui| {
-                ok |= ui.button("Rename").clicked();
-                cancel |= ui.button("Cancel").clicked();
+        crate::widgets::modal_backdrop(ctx, &theme::get(ctx), "rename-modal");
+        egui::Window::new("Rename")
+            .order(egui::Order::Foreground)
+            .collapsible(false)
+            .resizable(false)
+            .anchor(Align2::CENTER_CENTER, [0.0, 0.0])
+            .show(ctx, |ui| {
+                let r = ui.add(egui::TextEdit::singleline(&mut text).desired_width(340.0));
+                if r.lost_focus() && ctx.input(|i| i.key_pressed(egui::Key::Enter)) {
+                    ok = true;
+                } else if !r.has_focus() && !r.lost_focus() {
+                    r.request_focus();
+                }
+                ui.add_space(6.0);
+                ui.horizontal(|ui| {
+                    ok |= ui.button("Rename").clicked();
+                    cancel |= ui.button("Cancel").clicked();
+                });
             });
-        });
         if ok {
             let msg = match crate::actions::rename(&self.entry_text(id, 0), &text) {
                 Ok(()) => "Renamed".to_string(),
@@ -738,23 +754,32 @@ impl App {
     fn delete_window(&mut self, ctx: &egui::Context) {
         let Some(paths) = self.confirm_delete.take() else { return };
         let (mut yes, mut cancel) = (false, ctx.input(|i| i.key_pressed(egui::Key::Escape)));
-        egui::Window::new("Delete").collapsible(false).resizable(false).anchor(Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| {
-            ui.label(format!("Move {} item(s) to the Recycle Bin?", paths.len()));
-            ui.add_space(4.0);
-            for p in paths.iter().take(5) {
-                ui.label(RichText::new(p).size(12.0).color(theme::get(ctx).dim));
-            }
-            if paths.len() > 5 {
-                ui.label(format!("... and {} more", paths.len() - 5));
-            }
-            ui.add_space(8.0);
-            ui.horizontal(|ui| {
-                if ui.add(egui::Button::new(RichText::new("Delete").color(Color32::WHITE)).fill(Color32::from_rgb(200, 60, 70))).clicked() {
-                    yes = true;
+        crate::widgets::modal_backdrop(ctx, &theme::get(ctx), "delete-modal");
+        egui::Window::new("Delete")
+            .order(egui::Order::Foreground)
+            .collapsible(false)
+            .resizable(false)
+            .anchor(Align2::CENTER_CENTER, [0.0, 0.0])
+            .show(ctx, |ui| {
+                ui.label(format!("Move {} item(s) to the Recycle Bin?", paths.len()));
+                ui.add_space(4.0);
+                for p in paths.iter().take(5) {
+                    ui.label(RichText::new(p).size(12.0).color(theme::get(ctx).dim));
                 }
-                cancel |= ui.button("Cancel").clicked();
+                if paths.len() > 5 {
+                    ui.label(format!("... and {} more", paths.len() - 5));
+                }
+                ui.add_space(8.0);
+                ui.horizontal(|ui| {
+                    if ui
+                        .add(egui::Button::new(RichText::new("Delete").color(Color32::WHITE)).fill(Color32::from_rgb(200, 60, 70)))
+                        .clicked()
+                    {
+                        yes = true;
+                    }
+                    cancel |= ui.button("Cancel").clicked();
+                });
             });
-        });
         if yes {
             let msg = match crate::actions::recycle(&paths) {
                 Ok(()) => format!("Moved {} item(s) to the Recycle Bin", paths.len()),

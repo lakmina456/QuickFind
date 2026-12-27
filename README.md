@@ -107,6 +107,7 @@ QuickFind is the opposite:
 - **Drag results** straight into Explorer, Outlook, Teams or any app that takes files
 - Every control is named for screen readers (Narrator, NVDA), with a visible keyboard focus ring
 - Can keep running in the background when you close the window
+- While drives are scanned, the Windows taskbar button shows progress, and the title says Scanning
 - Real file-type icons from the shell
 - Per-drive switches, exclude folders, and skip hidden, system or junk files (Temp, caches, `node_modules`, `.git`)
 

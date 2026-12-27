@@ -31,6 +31,7 @@ mod snap;
 mod startup;
 mod sysinfo;
 mod table;
+mod taskbar;
 mod telemetry;
 mod theme;
 mod tray;

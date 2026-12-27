@@ -196,7 +196,7 @@ impl App {
         let pal = theme::get(ctx);
         let screen = ctx.screen_rect();
         egui::Area::new(egui::Id::new("palette-scrim")).order(egui::Order::Foreground).fixed_pos(screen.min).show(ctx, |ui| {
-            let (r, resp) = ui.allocate_exact_size(screen.size(), Sense::click());
+            let (r, resp) = ui.allocate_exact_size(screen.size(), Sense::click_and_drag());
             ui.painter().rect_filled(r, 0.0, Color32::from_black_alpha(if pal.dark { 0x80 } else { 0x40 }));
             if resp.clicked() {
                 self.show_palette = false;

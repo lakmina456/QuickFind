@@ -482,6 +482,9 @@ impl App {
 
     /// A folder dropped on the window searches inside it; a file searches for its name.
     fn handle_drops(&mut self, ctx: &egui::Context) {
+        if self.dialog_open() {
+            return;
+        }
         let dropped = ctx.input(|i| i.raw.dropped_files.clone());
         for f in dropped {
             let Some(p) = f.path else { continue };
@@ -758,9 +761,23 @@ impl App {
         self.scroll_to = Some(next);
     }
 
+    fn dialog_open(&self) -> bool {
+        self.show_options
+            || self.show_help
+            || self.show_about
+            || self.show_update
+            || self.show_palette
+            || self.ext.welcome
+            || self.rename.is_some()
+            || self.confirm_delete.is_some()
+            || self.batch.is_some()
+    }
+
     fn keyboard(&mut self, ctx: &egui::Context) {
+        if self.dialog_open() {
+            return;
+        }
         let typing = ctx.memory(|m| m.focused().is_some()) && !self.results_focus;
-        let dialog_open = self.rename.is_some() || self.confirm_delete.is_some();
         let (down, up, pgdn, pgup, home, end, enter, shift, cmd, alt, f2, del) = ctx.input(|i| {
             (
                 i.key_pressed(Key::ArrowDown),
@@ -843,9 +860,6 @@ impl App {
         }
         if self.results_focus && toggles[7] {
             ctx.copy_text(self.selected_paths().join("\r\n"));
-        }
-        if dialog_open {
-            return;
         }
         if copy_names || copy_folders || admin_open || show_folder {
             // From the search box these act on the first result, in the list on the selection.
@@ -1030,6 +1044,7 @@ impl eframe::App for App {
         }
         self.pump_search();
         self.notices();
+        self.sync_taskbar(ctx, frame);
         if self.launcher_frame(ctx) {
             self.place_shell_preview(ctx, frame);
             return;
@@ -1053,11 +1068,6 @@ impl eframe::App for App {
             ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(true));
             crate::platform::trim_soon();
         }
-        let title = if self.query.is_empty() { APP_NAME.to_string() } else { format!("{} - {APP_NAME}", self.query) };
-        if title != self.title {
-            ctx.send_viewport_cmd(egui::ViewportCommand::Title(title.clone()));
-            self.title = title;
-        }
         self.shell_rect.set(None);
         self.layout(ctx);
         self.dialogs(ctx);
@@ -1065,32 +1075,101 @@ impl eframe::App for App {
         self.update_window(ctx);
         self.place_shell_preview(ctx, frame);
         if self.show_help {
-            egui::Window::new("Search Syntax").open(&mut self.show_help).default_width(460.0).show(ctx, |ui| {
-                egui::ScrollArea::vertical().max_height(420.0).show(ui, |ui| {
-                    ui.monospace(crate::help::SYNTAX);
-                });
-            });
+            crate::widgets::modal_backdrop(ctx, &theme::get(ctx), "help-modal");
+            egui::Window::new("Search Syntax").order(egui::Order::Foreground).open(&mut self.show_help).default_width(460.0).show(
+                ctx,
+                |ui| {
+                    egui::ScrollArea::vertical().max_height(420.0).show(ui, |ui| {
+                        ui.monospace(crate::help::SYNTAX);
+                    });
+                },
+            );
         }
         let mut check = false;
         if self.show_about {
-            egui::Window::new(format!("About {APP_NAME}")).open(&mut self.show_about).collapsible(false).resizable(false).show(ctx, |ui| {
-                ui.heading(APP_NAME);
-                ui.label(format!("Version {}", env!("CARGO_PKG_VERSION")));
-                ui.label("Find files and folders by name, instantly.");
-                ui.add_space(6.0);
-                if ui.button("Check for updates\u{2026}").clicked() {
-                    check = true;
-                }
-            });
+            crate::widgets::modal_backdrop(ctx, &theme::get(ctx), "about-modal");
+            egui::Window::new(format!("About {APP_NAME}"))
+                .order(egui::Order::Foreground)
+                .open(&mut self.show_about)
+                .collapsible(false)
+                .resizable(false)
+                .show(ctx, |ui| {
+                    ui.heading(APP_NAME);
+                    ui.label(format!("Version {}", env!("CARGO_PKG_VERSION")));
+                    ui.label("Find files and folders by name, instantly.");
+                    ui.add_space(6.0);
+                    if ui.button("Check for updates\u{2026}").clicked() {
+                        check = true;
+                    }
+                });
         }
         if check {
             self.show_about = false;
             self.check_for_updates();
         }
         self.screenshot_step(ctx);
-        if self.progress.running.load(Ordering::Relaxed) {
+        if self.progress.running.load(Ordering::Relaxed)
+            || crate::content::RUNNING.load(Ordering::Relaxed)
+            || crate::watch::CATCHING_UP.load(Ordering::Relaxed)
+        {
             ctx.request_repaint_after(Duration::from_millis(60));
+        } else if self.serial > self.shown_serial {
+            ctx.request_repaint_after(Duration::from_millis(250));
         }
+    }
+}
+
+impl App {
+    /// Keep the window title and the Windows taskbar button in step with scanning and slow searches.
+    fn sync_taskbar(&mut self, ctx: &egui::Context, frame: &eframe::Frame) {
+        let title = self.window_title();
+        if title != self.title {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Title(title.clone()));
+            self.title = title;
+        }
+        if self.screenshot.is_none() {
+            let mode = self.taskbar_mode();
+            crate::taskbar::show(frame, mode);
+            if !matches!(mode, crate::taskbar::Mode::Idle) {
+                ctx.request_repaint_after(Duration::from_millis(60));
+            }
+        }
+    }
+
+    /// Title on the window and the taskbar button. Scanning and a slow search stay visible there
+    /// even when the window is in the background.
+    fn window_title(&self) -> String {
+        let prefix = if self.query.is_empty() { String::new() } else { format!("{} - ", self.query) };
+        match self.taskbar_mode() {
+            crate::taskbar::Mode::Idle => format!("{prefix}{APP_NAME}"),
+            crate::taskbar::Mode::Scan { .. } => format!("{prefix}Scanning\u{2026} - {APP_NAME}"),
+            crate::taskbar::Mode::Busy { kind: crate::taskbar::Busy::Search } => {
+                format!("{prefix}Searching\u{2026} - {APP_NAME}")
+            }
+            crate::taskbar::Mode::Busy { kind: crate::taskbar::Busy::Content } => {
+                format!("{prefix}Reading file contents\u{2026} - {APP_NAME}")
+            }
+            crate::taskbar::Mode::Busy { kind: crate::taskbar::Busy::CatchUp } => {
+                format!("{prefix}Index catching up\u{2026} - {APP_NAME}")
+            }
+        }
+    }
+
+    fn taskbar_mode(&self) -> crate::taskbar::Mode {
+        if self.progress.running.load(Ordering::Relaxed) {
+            let found = self.progress.found.load(Ordering::Relaxed);
+            return crate::taskbar::Mode::Scan { done: crate::taskbar::scan_done(self.progress_fraction(found)), found };
+        }
+        if self.serial > self.shown_serial && self.last_sent.elapsed() >= Duration::from_millis(250) {
+            return crate::taskbar::Mode::Busy { kind: crate::taskbar::Busy::Search };
+        }
+        if crate::content::RUNNING.load(Ordering::Relaxed) {
+            return crate::taskbar::Mode::Busy { kind: crate::taskbar::Busy::Content };
+        }
+        if crate::watch::CATCHING_UP.load(Ordering::Relaxed) {
+            return crate::taskbar::Mode::Busy { kind: crate::taskbar::Busy::CatchUp };
+        }
+        crate::taskbar::Mode::Idle
     }
 }
 
