@@ -2,12 +2,15 @@
 
 All notable changes to QuickFind. Versions follow [semantic versioning](https://semver.org).
 
-## Unreleased
+## 0.3.1
+
+27 December 2026
 
 ### Fixed
 - Clicking Update downloads and installs the new version inside QuickFind. The browser is not opened.
 - A GitHub Release is published only after the Windows files are attached, so the updater can install them.
 - CI format, Clippy and cargo-deny checks pass again. Unsigned Windows and macOS packages can be released when signing secrets are not configured.
+- The v0.3.0 GitHub Release had no Windows files, because the Windows job refused to build unsigned. This release attaches `QuickFind.exe` and `QuickFind-Setup-0.3.1.exe`.
 
 ## 0.3.0
 
