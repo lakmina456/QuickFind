@@ -322,7 +322,7 @@ Gatekeeper blocks an app that is not signed with a Developer ID and notarized by
 | `APPLE_ID`, `APPLE_TEAM_ID`, `APPLE_APP_PASSWORD` (secrets) | The Apple account, team id and an app-specific password, for `notarytool` |
 | `MACOS_BUNDLE_ID` (variable) | The app's reverse-DNS id, for example `com.example.QuickFind` |
 
-Without them the macOS job stops for a full release and builds unsigned for a pre-release or with `ALLOW_UNSIGNED`. Linux packages are not signed; the `SHA256SUMS-linux.txt` asset lists their checksums. The Linux and macOS jobs wait for the Windows job, so a GitHub Release is never published without `QuickFind.exe` and `QuickFind-Setup-<version>.exe`.
+Without them the macOS job still builds, with a warning that the package is unsigned. Linux packages are not signed; the `SHA256SUMS-linux.txt` asset lists their checksums. The Linux and macOS jobs wait for the Windows job, so a GitHub Release is never published without `QuickFind.exe` and `QuickFind-Setup-<version>.exe`.
 
 ---
 

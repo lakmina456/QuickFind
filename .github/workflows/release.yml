@@ -236,11 +236,9 @@ jobs:
           tag=${GITHUB_REF_NAME#v}
           cargo=$(sed -n 's/^version *= *"\(.*\)"/\1/p' app/Cargo.toml | head -1)
           [ "$tag" = "$cargo" ] || { echo "Tag v$tag does not match app/Cargo.toml version $cargo"; exit 1; }
-      - name: Refuse to build an unsigned release
-        if: env.SIGN != 'true' && env.PRERELEASE != 'true' && vars.ALLOW_UNSIGNED != 'true'
-        run: |
-          echo "Apple signing secrets (MACOS_*) are not configured. Configure them, tag a pre-release, or set ALLOW_UNSIGNED=true."
-          exit 1
+      - name: Warn when signing is not configured
+        if: env.SIGN != 'true'
+        run: echo "::warning::Apple signing secrets (MACOS_*) are not configured. Building an unsigned macOS package."
       # Import the Developer ID Application certificate into a throwaway keychain.
       - name: Signing certificate
         if: env.SIGN == 'true'

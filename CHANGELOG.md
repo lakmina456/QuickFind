@@ -7,6 +7,7 @@ All notable changes to QuickFind. Versions follow [semantic versioning](https://
 ### Fixed
 - Clicking Update downloads and installs the new version inside QuickFind. The browser is not opened.
 - A GitHub Release is published only after the Windows files are attached, so the updater can install them.
+- CI format, Clippy and cargo-deny checks pass again. Unsigned Windows and macOS packages can be released when signing secrets are not configured.
 
 ## 0.3.0
 

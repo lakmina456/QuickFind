@@ -194,7 +194,7 @@ impl App {
                                         }
                                     } else {
                                         ui.label(dim(
-                                            "This release has no Windows update file, so QuickFind cannot install it from here.".into(),
+                                            "This release has no Windows update file, so QuickFind cannot install it from here.".into()
                                         ));
                                     }
                                     ui.add_space(8.0);

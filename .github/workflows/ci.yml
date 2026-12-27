@@ -49,6 +49,10 @@ jobs:
   supply-chain:
     name: Licences and advisories
     runs-on: ubuntu-latest
+    env:
+      # cargo-deny-action runs rustup inside app/, where rust-toolchain.toml pins the Windows GNU
+      # toolchain used on the developer PC. That host triple is not installed on the Linux runner.
+      RUSTUP_TOOLCHAIN: stable
     steps:
       - uses: actions/checkout@v4
       # Licences, RustSec advisories (vulnerable or yanked crates), banned crates and sources; rules in app/deny.toml.
@@ -57,3 +61,4 @@ jobs:
           manifest-path: app/Cargo.toml
           command: check
           arguments: --all-features
+          rust-version: stable
